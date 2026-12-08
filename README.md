@@ -6,7 +6,7 @@ Skunkworks guitar practice app: woodshed slowly, then shred. Exercises play on a
 - the current scale shape stays visible, dimmed, in the background
 - a tab strip scrolls past a playhead under the neck
 
-**Listen:** plug in an audio interface (or use the mic), press Listen, and every place the note you're playing sits lights up on the neck. In Step mode the exercise waits for you to play each note; in Timed mode each note is marked hit or miss on the tab. One note at a time, so play triads as arpeggios. Browsers only allow audio input on `localhost` or HTTPS, which this setup covers on the machine you play on.
+**Listen:** plug in an audio interface (or use the mic), press Listen, and every place the note you're playing sits lights up on the neck. In Step mode the exercise waits for you to play each note; in Timed mode each note is marked hit or miss on the tab. One note at a time, so play triads as arpeggios. Browsers only allow audio input on `localhost` or HTTPS, which this setup covers on the machine you play on. If the click goes quiet after plugging in the interface, your Mac has probably switched its sound output to it: pick your speakers in the ▾ menu next to Listen (Output, Chrome/Edge) or in System Settings › Sound, and use Test sound to check.
 
 Controls include tempo, 8ths or quarters, count-in, looping, a step mode (advance one note at a time), an optional reference tone, a "speed up" ladder that raises the tempo every few loops, and a neck view: the full 22-fret neck, one that follows the current shape, or a fixed fret range.
 

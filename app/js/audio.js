@@ -16,6 +16,7 @@ export class Engine {
     this.playing = false;
     this.ticks = [];          // recent scheduled ticks: {t, pos, iter}
     this.marks = [];          // loop boundaries for the UI: {t, iter}
+    this.sinkId = '';         // output device ('' = the system default)
   }
 
   ensure() {
@@ -23,6 +24,7 @@ export class Engine {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       this.master = this.ctx.createGain();
       this.master.connect(this.ctx.destination);
+      if (this.sinkId) this.setSink(this.sinkId).catch(() => {});
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     this.master.gain.value = this.volume;
@@ -32,6 +34,22 @@ export class Engine {
   get upb() { return Math.round(1 / this.unitBeats); }   // units per beat
 
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
+
+  // Output device. Plugging in an audio interface (the iRig) can make macOS send all sound
+  // to the interface's headphone jack; this keeps the app's sound where you want it.
+  // Chrome and Edge only (AudioContext.setSinkId); elsewhere the system output is used.
+  static get canPickOutput() { return typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype; }
+  async setSink(id) {
+    this.sinkId = id || '';
+    if (this.ctx && Engine.canPickOutput && this.ctx.sinkId !== this.sinkId) await this.ctx.setSinkId(this.sinkId);
+  }
+  // A click and a note, to check where the sound goes.
+  testSound() {
+    this.ensure();
+    const t = this.now + 0.05;
+    this.clickAt(t, true, false);
+    this.pluck(t + 0.25, 64, 0.8);   // E on the high e string
+  }
 
   start(events) {
     this.ensure();

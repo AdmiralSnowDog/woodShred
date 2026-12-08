@@ -109,10 +109,12 @@
         <span class="listenGroup">
           <button id="listen" class="listenBtn" aria-pressed="false" title="Listen to your guitar"><i class="lvl" aria-hidden="true"></i>Listen</button>
           <details class="pop listenOpts">
-            <summary aria-label="Listening options" title="Listening options"></summary>
+            <summary aria-label="Sound in and out" title="Sound in and out: input, output, test sound"></summary>
             <div class="popBody">
-              <p class="popHead">Listening</p>
+              <p class="popHead">Sound in and out</p>
               <label class="row">Input <select id="inDevice"><option value="">Default input</option></select></label>
+              <label class="row" id="outRow">Output <select id="outDevice"><option value="">System default</option></select></label>
+              <div class="row"><span id="outNote" class="popNote"></span><button id="testSound">Test sound</button></div>
               <label class="row">Sensitivity <input id="sens" type="range" min="0" max="1" step="0.05"></label>
               <label class="chk"><input type="checkbox" id="anyOct">Any octave counts</label>
               <p id="listenMsg" class="popNote">Plug in your interface, then press Listen. Step mode waits for each note; Timed mode marks hits and misses on the tab.</p>

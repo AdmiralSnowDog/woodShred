@@ -67,6 +67,8 @@ main{padding:14px max(3vw,14px) 28px;max-width:1500px;margin:0 auto}
 .popBody .row select{min-height:32px;max-width:220px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 6px}
 .popBody .row input[type=range]{accent-color:#22a99b}
 .popNote{margin:6px 0 0;font-size:13px;color:var(--mut);max-width:300px}
+.row .popNote{margin:0}.row[hidden]{display:none}
+#testSound{white-space:nowrap;flex:none}
 .heard{font-weight:700;font-size:15px;padding:3px 10px;border-radius:999px;border:2px solid #22a99b;color:#22a99b;white-space:nowrap}
 .heard.match{border-color:#3a9a5b;background:#3a9a5b;color:#fff}.heard[hidden]{display:none}
 .heard small{font-weight:500;opacity:.8;margin-left:4px}

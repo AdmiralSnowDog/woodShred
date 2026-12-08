@@ -13,7 +13,7 @@ const DEFAULTS = { ex: 'scale-D', pattern: 'updown', bpm: 70, nv: '8', click: tr
   loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120,
   view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', noteMap: 'off', inlays: true, sideDots: true,
   quizType: 'name', quizNotes: 'nat', quizString: 0, quizHeat: false,
-  listenOctave: false, listenSens: 0.6, listenDevice: '' };
+  listenOctave: false, listenSens: 0.6, listenDevice: '', outDevice: '' };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ft-settings') || '{}') }; } catch (e) {}
 const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)); } catch (e) {} };
@@ -252,12 +252,23 @@ async function setListen(on) {
   }
   hitMarks.clear(); syncUI();
 }
+// Inputs and outputs. The browser only names devices once the page may use the input
+// (after Listen has been allowed), so before that the menus show just the defaults.
 async function fillDevices() {
-  const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-  $('inDevice').innerHTML = '<option value="">Default input</option>' +
-    ds.map(d => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Input')}</option>`).join('');
-  $('inDevice').value = ds.some(d => d.deviceId === S.listenDevice) ? S.listenDevice : '';
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.deviceId && d.deviceId !== 'default');
+  const opts = (kind, def) => `<option value="">${def}</option>` + all.filter(d => d.kind === kind)
+    .map(d => `<option value="${esc(d.deviceId)}">${esc(d.label || (kind === 'audioinput' ? 'Input' : 'Output'))}</option>`).join('');
+  const ins = all.filter(d => d.kind === 'audioinput'), outs = all.filter(d => d.kind === 'audiooutput');
+  $('inDevice').innerHTML = opts('audioinput', 'Default input');
+  $('inDevice').value = ins.some(d => d.deviceId === S.listenDevice) ? S.listenDevice : '';
+  $('outDevice').innerHTML = opts('audiooutput', 'System default');
+  $('outDevice').value = outs.some(d => d.deviceId === S.outDevice) ? S.outDevice : '';
+  $('outRow').hidden = !Engine.canPickOutput;
+  $('outNote').textContent = !Engine.canPickOutput ? "This browser plays through the Mac's Sound output (System Settings › Sound)."
+    : !outs.length || !outs[0].label ? 'Press Listen once to name the outputs.' : '';
 }
+const outName = () => S.outDevice ? $('outDevice').selectedOptions[0]?.textContent || 'the chosen output' : 'the system default output';
 function drawHeard(r, e) {
   const m = r.stable, match = matches(m, e), lbl = p => S.labels === 'n' ? nm(p) : keyDegree(p, keyRoot());
   const key = [m, match, S.key, S.labels].join('|');
@@ -658,6 +669,13 @@ $('findToggle').addEventListener('click', () => setFind(!findOpen));
 $('listen').addEventListener('click', () => setListen(!listening));
 $('inDevice').addEventListener('change', e => { S.listenDevice = e.target.value; save(); if (listening) setListen(true); });
 $('sens').addEventListener('input', e => { S.listenSens = +e.target.value; save(); });
+$('outDevice').addEventListener('change', async e => {
+  S.outDevice = e.target.value; save();
+  try { await eng.setSink(S.outDevice); $('listenMsg').textContent = `Sound goes to ${outName()}.`; }
+  catch (err) { S.outDevice = ''; save(); await eng.setSink('').catch(() => {}); fillDevices(); $('listenMsg').textContent = "That output isn't available, so sound goes to the system default."; }
+});
+$('testSound').addEventListener('click', () => { eng.testSound(); $('listenMsg').textContent = `Test sound: a click, then an E, through ${outName()} at volume ${Math.round(S.volume * 100)}%.`; });
+navigator.mediaDevices?.addEventListener?.('devicechange', fillDevices);
 $('anyOct').addEventListener('change', e => { S.listenOctave = e.target.checked; save(); heardKey = ''; });
 // Popovers (Dots, keyboard help): close on a click elsewhere or Escape.
 const pops = [...document.querySelectorAll('details.pop')];
@@ -666,6 +684,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') pops.forEach
 document.querySelectorAll('.chips button').forEach(b => b.addEventListener('click', () => { $('find').value = b.dataset.q; runQuery(b.dataset.q); }));
 
 fillSelects();
+eng.sinkId = S.outDevice;   // applied when the audio starts (first Play / Test sound)
+fillDevices();
 $('rangeFrom').max = $('rangeTo').max = NECK_FRETS;
 build();
 syncUI();
