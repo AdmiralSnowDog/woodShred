@@ -70,3 +70,4 @@ Everything is scheduled on the Web Audio clock with a short lookahead, one tick 
 
 - Phase 2: listen through an audio interface (iRig) with monophonic pitch detection, hit/miss marks, and a "wait for the right note" mode. Browsers only allow audio input over `localhost` or HTTPS, which this Docker setup already covers on the machine you play on.
 - More keys: shapes are stored for E; transposing means shifting frets by the interval.
+# woodShred
