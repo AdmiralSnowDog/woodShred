@@ -1,17 +1,20 @@
 // Exercises are data: a list of events. Each event = { notes:[{s,f}], units, root, shape?, label?, chord?, shift? }.
 // `units` counts in the chosen note value (1 unit = one 8th note by default).
-// To add homework, add an entry to EXERCISES below or write a new generator.
-import { SHAPES, SHAPE_ORDER, SHAPE_VARIANTS, shapeNotes, midi, KEYS } from './theory.js';
+// Data is written in E major; exercisesFor(key) slides it into any key.
+// To add homework, add an entry to exercisesFor() below or write a new generator.
+import { SHAPES, KEYS, KEY_NAME, TOP_FRET, shapeAt, shapeId, shapesForKey, shapeNotes, midi, spell } from './theory.js';
 
 const E = KEYS.E;
 const ev = (notes, units, extra = {}) => ({ notes, units, root: E, ...extra });
+// Semitones from E to the key, as a fret shift: 0..11, or that minus 12 to go down the neck.
+const keyShift = key => (key - E + 12) % 12;
 
 // ---- Scale patterns --------------------------------------------------------
 function upDown(list) {
   return [...list, ...list.slice(0, -1).reverse()];
 }
-function rootToRoot(list) {
-  const isRoot = n => (midi(n.s, n.f) - 40) % 12 === 0; // E = MIDI 40, 52, 64...
+function rootToRoot(list, key = E) {
+  const isRoot = n => midi(n.s, n.f) % 12 === key;
   const first = list.findIndex(isRoot);
   let last = -1; list.forEach((n, i) => { if (isRoot(n)) last = i; });
   const seg = list.slice(first, last + 1);
@@ -29,8 +32,8 @@ export const PATTERNS = {
   thirds: { label: 'In 3rds',                   fn: thirds }
 };
 
-function scaleEvents(shapeKey, pattern) {
-  return PATTERNS[pattern].fn(shapeNotes(shapeKey)).map(n => ev([n], 1, { shape: shapeKey }));
+function scaleEvents(id, pattern, key = E) {
+  return PATTERNS[pattern].fn(shapeNotes(id), key).map(n => ev([n], 1, { shape: id, root: key }));
 }
 
 // ---- Across the neck ------------------------------------------------------
@@ -46,6 +49,21 @@ export const ROUTES = {
 };
 const inKey = m => [0, 2, 4, 5, 7, 9, 11].includes((m - E + 120) % 12);
 const noteIn = (shape, m) => shapeNotes(shape).find(n => midi(n.s, n.f) === m);
+// The route in another key: the whole route slides by one amount so the fingering and the
+// shifts stay the same. If 3 octaves don't fit under TOP_FRET (B, C, Db, D, Eb), it slides
+// down instead, drops what falls below fret 0 and keeps the root-to-root part that's left.
+function routeInKey(r, key) {
+  const d = keyShift(key), walk = walkRoute(r);
+  const fits = off => walk.every(x => x.n.f + off >= 0 && x.n.f + off <= TOP_FRET);
+  const off = fits(d) ? d : d - 12;
+  let up = walk.map(x => ({ ...x, n: { s: x.n.s, f: x.n.f + off } })).filter(x => x.n.f >= 0 && x.n.f <= TOP_FRET);
+  const isRoot = x => midi(x.n.s, x.n.f) % 12 === key;
+  up = up.slice(up.findIndex(isRoot), up.length - [...up].reverse().findIndex(isRoot));
+  // A shift note at either end has nowhere to shift to: keep it in the shape that's played.
+  if (up[0].lo !== up[0].hi) up[0] = { ...up[0], lo: up[0].hi };
+  const z = up.length - 1; if (up[z].lo !== up[z].hi) up[z] = { ...up[z], hi: up[z].lo };
+  return { up, ids: r.shapes.map(t => shapeId(t, off)), octaves: Math.round((midi(up[z].n.s, up[z].n.f) - midi(up[0].n.s, up[0].n.f)) / 12) };
+}
 
 // Walk the route upward: [{n, lo, hi}] where lo/hi are shape indexes (differ on a shift note).
 function walkRoute(r, problems = []) {
@@ -68,14 +86,26 @@ function walkRoute(r, problems = []) {
 }
 export function checkRoutes() {
   const problems = [];
-  for (const [k, r] of Object.entries(ROUTES)) { const p = []; walkRoute(r, p); problems.push(...p.map(x => `${k}: ${x}`)); }
+  for (const [k, r] of Object.entries(ROUTES)) {
+    const p = []; walkRoute(r, p); problems.push(...p.map(x => `${k}: ${x}`));
+    if (p.length) continue;
+    for (const [kn, key] of Object.entries(KEYS)) {
+      const evs = routeEvents(k, key);
+      if (routeInKey(r, key).octaves < 2) problems.push(`${k} in ${kn}: under 2 octaves`);
+      for (const e of evs) {
+        const sh = shapeAt(e.shape);
+        if (Object.values(sh.f).flat().some(f => f < 0 || f > TOP_FRET)) { problems.push(`${k} in ${kn}: ${sh.label} (${e.shape}) runs off the neck`); break; }
+        if (!shapeNotes(e.shape).some(n => n.s === e.notes[0].s && n.f === e.notes[0].f)) { problems.push(`${k} in ${kn}: string ${e.notes[0].s} fret ${e.notes[0].f} is not in ${sh.label}`); break; }
+      }
+    }
+  }
   return problems;
 }
-function routeEvents(key) {
-  const r = ROUTES[key], up = walkRoute(r);
+function routeEvents(rk, key = E) {
+  const r = ROUTES[rk], { up, ids } = routeInKey(r, key);
   const mk = (x, toward) => x.lo === x.hi
-    ? ev([x.n], 1, { shape: r.shapes[x.lo] })
-    : ev([x.n], 1, { shape: r.shapes[toward], shift: true, label: `Shift → ${SHAPES[r.shapes[toward]].label}` });
+    ? ev([x.n], 1, { shape: ids[x.lo], root: key })
+    : ev([x.n], 1, { shape: ids[toward], root: key, shift: true, label: `Shift → ${shapeAt(ids[toward]).label}` });
   return [
     ...up.map(x => mk(x, x.hi)),                          // going up: shift into the higher shape
     ...up.slice(0, -1).reverse().map(x => mk(x, x.lo))    // coming down: shift into the lower shape
@@ -83,11 +113,18 @@ function routeEvents(key) {
 }
 
 // ---- Triads ----------------------------------------------------------------
-// Frets listed low string to high string, on the given strings.
+// Written in E. Frets listed low string to high string, on the given strings. The cycle's
+// fourth step is the first one an octave up; other keys rebuild it from the three inversions.
 const CYCLES = {
-  top: { strings: [3,2,1], label: 'G-B-e', steps: [['1st inv',[1,0,0]],['2nd inv',[4,5,4]],['Root',[9,9,7]],['1st inv',[13,12,12]]] },
-  mid: { strings: [4,3,2], label: 'D-G-B', steps: [['Root',[2,1,0]],['1st inv',[6,4,5]],['2nd inv',[9,9,9]],['Root',[14,13,12]]] }
+  top: { strings: [3,2,1], label: 'G-B-e', steps: [['1st inv',[1,0,0]],['2nd inv',[4,5,4]],['Root',[9,9,7]]] },
+  mid: { strings: [4,3,2], label: 'D-G-B', steps: [['Root',[2,1,0]],['1st inv',[6,4,5]],['2nd inv',[9,9,9]]] }
 };
+// Slide frets by the key's shift, or 12 less, whichever is lowest and still on the neck.
+function slide(frets, key) {
+  let off = keyShift(key);
+  while (Math.min(...frets) + off - 12 >= 0) off -= 12;
+  return frets.map(f => f + off);
+}
 function triadBlock(strings, frets, root, label) {
   const notes = strings.map((s, i) => ({ s, f: frets[i] }));
   return [
@@ -95,37 +132,66 @@ function triadBlock(strings, frets, root, label) {
     ev(notes, 3, { root, label, chord: true })        // then the whole chord, held
   ];
 }
-function cycleEvents(key) {
-  const c = CYCLES[key];
-  const path = [...c.steps, ...c.steps.slice(0, -1).reverse()];
-  return path.flatMap(([lab, fr]) => triadBlock(c.strings, fr, E, `E ${lab} · ${fr.join('-')}`));
+// The three inversions low to high from the first that fits, then the first an octave up.
+function cycleSteps(ck, key) {
+  const steps = CYCLES[ck].steps.map(([lab, fr]) => [lab, slide(fr, key)]).sort((x, y) => Math.min(...x[1]) - Math.min(...y[1]));
+  return [...steps, [steps[0][0], steps[0][1].map(f => f + 12)]];
+}
+function cycleEvents(ck, key = E) {
+  const c = CYCLES[ck], steps = cycleSteps(ck, key), name = spell(key, key);
+  const path = [...steps, ...steps.slice(0, -1).reverse()];
+  return path.flatMap(([lab, fr]) => triadBlock(c.strings, fr, key, `${name} ${lab} · ${fr.join('-')}`));
 }
 
+// I-IV-V on G-B-e: [numeral, semitones above the key, frets in E]. Each zone slides as a
+// block, so the voice leading stays the same in every key.
 const PROGS = {
-  low:  [['E (I)',4,[4,5,4]],['A (IV)',9,[6,5,5]],['B (V)',11,[4,4,2]],['E (I)',4,[4,5,4]]],
-  high: [['E (I)',4,[9,9,7]],['A (IV)',9,[9,10,9]],['B (V)',11,[8,7,7]],['E (I)',4,[9,9,7]]]
+  low:  [['I',0,[4,5,4]],['IV',5,[6,5,5]],['V',7,[4,4,2]],['I',0,[4,5,4]]],
+  high: [['I',0,[9,9,7]],['IV',5,[9,10,9]],['V',7,[8,7,7]],['I',0,[9,9,7]]]
 };
-function progEvents(key) {
-  return PROGS[key].flatMap(([lab, root, fr]) => triadBlock([3,2,1], fr, root, `${lab} · ${fr.join('-')}`));
+function progIn(pk, key) {
+  const all = PROGS[pk].flatMap(x => x[2]), moved = slide(all, key), off = moved[0] - all[0];
+  return PROGS[pk].map(([num, iv, fr]) => [num, (key + iv) % 12, fr.map(f => f + off)]);
+}
+function progEvents(pk, key = E) {
+  return progIn(pk, key).flatMap(([num, root, fr]) => triadBlock([3,2,1], fr, root, `${spell(root, key)} (${num}) · ${fr.join('-')}`));
+}
+export function checkTriads() {
+  const problems = [];
+  for (const [kn, key] of Object.entries(KEYS)) {
+    const blocks = [...Object.keys(CYCLES).flatMap(ck => cycleSteps(ck, key).map(([lab, fr]) => ({ tag: `${ck} ${lab}`, strings: CYCLES[ck].strings, fr, root: key }))),
+      ...Object.keys(PROGS).flatMap(pk => progIn(pk, key).map(([num, root, fr]) => ({ tag: `${pk} ${num}`, strings: [3,2,1], fr, root })))];
+    for (const b of blocks) {
+      if (b.fr.some(f => f < 0 || f > TOP_FRET)) problems.push(`${kn} ${b.tag}: frets ${b.fr.join('-')} off the neck`);
+      const pcs = new Set(b.strings.map((s, i) => midi(s, b.fr[i]) % 12));
+      if (![0, 4, 7].every(i => pcs.has((b.root + i) % 12))) problems.push(`${kn} ${b.tag}: ${b.fr.join('-')} is not a ${spell(b.root, key)} triad`);
+    }
+  }
+  return problems;
 }
 
 // ---- Catalog ---------------------------------------------------------------
-export const EXERCISES = [
-  ...SHAPE_ORDER.map(k => ({
-    id: 'scale-' + k, group: 'E major scale', title: SHAPES[k].label, usesPattern: true,
-    build: p => scaleEvents(k, p)
-  })),
-  { id: 'scale-all', group: 'E major scale', title: 'All five shapes, in order', usesPattern: true,
-    build: p => SHAPE_ORDER.flatMap(k => scaleEvents(k, p)) },
-  { id: 'neck-e3', group: 'E major scale', title: 'Across the neck: 3 octaves, all shapes',
-    build: () => routeEvents('e3') },
-  // Optional variants (e.g. the open-string E shape): own exercise, not in the cycle above.
-  ...SHAPE_VARIANTS.map(k => ({
-    id: 'scale-' + k, group: 'E major scale', title: SHAPES[k].label, usesPattern: true,
-    build: p => scaleEvents(k, p)
-  })),
-  { id: 'tri-top', group: 'Triads', title: 'E triad cycle on G-B-e', build: () => cycleEvents('top') },
-  { id: 'tri-mid', group: 'Triads', title: 'E triad cycle on D-G-B', build: () => cycleEvents('mid') },
-  { id: 'prog-low',  group: 'I-IV-V', title: 'E-A-B-E, low zone (fret 4)',  build: () => progEvents('low') },
-  { id: 'prog-high', group: 'I-IV-V', title: 'E-A-B-E, high zone (fret 9)', build: () => progEvents('high') }
-];
+// Ids stay the same in every key (saved settings keep working); titles follow the key.
+const fretsOf = id => `frets ${shapeAt(id).a}–${shapeAt(id).b}`;
+const span = fr => `frets ${Math.min(...fr)}–${Math.max(...fr)}`;
+export function exercisesFor(key = E) {
+  const kn = KEY_NAME[key], scale = `${kn} major scale`, { cycle, variants } = shapesForKey(key);
+  const ivs = [0, 5, 7, 0].map(i => spell((key + i) % 12, key)).join('-');
+  const scaleEx = id => ({ id: 'scale-' + shapeAt(id).table, kind: 'scale', group: scale, title: `${shapeAt(id).label} · ${fretsOf(id)}`,
+    usesPattern: true, build: p => scaleEvents(id, p, key) });
+  const oct = routeInKey(ROUTES.e3, key).octaves;
+  const progs = Object.keys(PROGS).map(pk => ({ pk, fr: progIn(pk, key).flatMap(x => x[2]) })).sort((x, y) => Math.min(...x.fr) - Math.min(...y.fr));
+  return [
+    ...cycle.map(scaleEx),
+    { id: 'scale-all', kind: 'scale', group: scale, title: 'All five shapes, in order', usesPattern: true,
+      build: p => cycle.flatMap(id => scaleEvents(id, p, key)) },
+    { id: 'neck-e3', kind: 'scale', group: scale, title: `Across the neck: ${oct} octaves, all shapes`,
+      build: () => routeEvents('e3', key) },
+    // Optional variants (e.g. the open-string E shape): own exercise, not in the cycle above.
+    ...variants.map(scaleEx),
+    ...Object.entries(CYCLES).map(([ck, c]) => ({ id: 'tri-' + ck, kind: 'triad', group: 'Triads',
+      title: `${spell(key, key)} triad cycle on ${c.label}`, build: () => cycleEvents(ck, key) })),
+    ...progs.map(({ pk, fr }) => ({ id: 'prog-' + pk, kind: 'triad', group: 'I-IV-V', title: `${ivs}, ${span(fr)}`,
+      build: () => progEvents(pk, key) }))
+  ];
+}

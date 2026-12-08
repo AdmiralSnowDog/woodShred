@@ -3,7 +3,7 @@
 // chord, then a key ("in A major"), then the remaining words must all be note
 // names, degree words or filler. Anything else is an error with suggestions,
 // so the box never guesses. Add phrasings by extending the tables below.
-import { NAMES, scaleSet, keyDegree } from './theory.js';
+import { KEY_NAME, scaleSet, keyDegree, spell, triadSpelling } from './theory.js';
 
 const LETTER = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
@@ -69,9 +69,9 @@ export function parseQuery(input, defaultKey) {
   if (/\bminor\b/i.test(t)) return { error: 'Only major keys for now. Try "thirds" or "b3".' };
 
   // Chords: "A chord", "B major triad", "chord tones of A".
-  let chord = null;
-  cut(/\bchord\s+tones\s+(?:of|in)\s+(?:an?\s+)?([a-g])([#b])?(?:\s+major)?(?:\s+chord)?\b/gi, (m, l, a) => chord = pcOf(l, a));
-  cut(/\b([a-g])([#b])?\s+(?:major\s+)?(?:chord|triad)s?\b/gi, (m, l, a) => chord = pcOf(l, a));
+  let chord = null, chordName = null;
+  cut(/\bchord\s+tones\s+(?:of|in)\s+(?:an?\s+)?([a-g])([#b])?(?:\s+major)?(?:\s+chord)?\b/gi, (m, l, a) => { chord = pcOf(l, a); chordName = l.toUpperCase() + (a || ''); });
+  cut(/\b([a-g])([#b])?\s+(?:major\s+)?(?:chord|triad)s?\b/gi, (m, l, a) => { chord = pcOf(l, a); chordName = l.toUpperCase() + (a || ''); });
 
   // Natural notes (A B C D E F G, no sharps or flats). "Whole notes" is accepted too,
   // though strictly that's a note length.
@@ -100,7 +100,7 @@ export function parseQuery(input, defaultKey) {
 
   if (unknown.length) return { error: `I don't know "${unknown.join(' ')}". Try: ${EXAMPLES.slice(0, 5).join(' · ')}` };
   let roleRoot = keyRoot, describe;
-  const keyName = `${NAMES[keyRoot]} major`;
+  const keyName = `${KEY_NAME[keyRoot]} major`, nm = p => spell(p, keyRoot);   // names spelled for the key
   if (naturals) {
     if (pcs.size || chord != null) return { error: 'Ask for natural notes on their own, e.g. "naturals on the A string".' };
     [0, 2, 4, 5, 7, 9, 11].forEach(p => pcs.add(p));
@@ -109,16 +109,17 @@ export function parseQuery(input, defaultKey) {
     if (pcs.size) return { error: 'Ask for a chord or for notes, not both.' };
     [0, 4, 7].forEach(i => pcs.add((chord + i) % 12));
     roleRoot = chord;
-    describe = `${NAMES[chord]} chord (${[0, 4, 7].map(i => NAMES[(chord + i) % 12]).join(' ')})`;
+    const tones = triadSpelling(chordName);
+    describe = `${tones[0]} chord (${tones.join(' ')})`;
   } else if (!pcs.size && wholeScale) {
     scaleSet(keyRoot).forEach(p => pcs.add(p));
-    describe = `${keyName} scale (${[0, 2, 4, 5, 7, 9, 11].map(i => NAMES[(keyRoot + i) % 12]).join(' ')})`;
+    describe = `${keyName} scale (${[0, 2, 4, 5, 7, 9, 11].map(i => nm((keyRoot + i) % 12)).join(' ')})`;
   } else if (!pcs.size) {
     return { error: `Say which notes. Try: ${EXAMPLES.slice(0, 5).join(' · ')}` };
   } else if (degrees.length && !notes.length) {
-    describe = degrees.map(d => `${NAMES[(keyRoot + d) % 12]}, the ${DEGREE_NAME[d]} of ${keyName}`).join(' · ');
+    describe = degrees.map(d => `${nm((keyRoot + d) % 12)}, the ${DEGREE_NAME[d]} of ${keyName}`).join(' · ');
   } else {
-    describe = [...pcs].map(p => `${NAMES[p]} (${DEGREE_NAME[(p - keyRoot + 12) % 12]} of ${keyName})`).join(' · ');
+    describe = [...pcs].map(p => `${nm(p)} (${DEGREE_NAME[(p - keyRoot + 12) % 12]} of ${keyName})`).join(' · ');
   }
   const limits = [];
   if (strings) limits.push('on ' + [...strings].sort().map(s => STRING_NAME[s]).join(', ') + (strings.size > 1 ? ' strings' : ' string'));

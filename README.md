@@ -8,7 +8,7 @@ Skunkworks guitar practice app: woodshed slowly, then shred. Exercises play on a
 
 Controls include tempo, 8ths or quarters, count-in, looping, a step mode (advance one note at a time), an optional reference tone, a "speed up" ladder that raises the tempo every few loops, and a neck view: the full 22-fret neck, one that follows the current shape, or a fixed fret range.
 
-Current content: Lesson homework for the week of Dec 8, 2026. E major in five CAGED shapes (up and down, root to root, in 3rds) plus a 3-octave run across the neck through all of them, E triad inversions on G-B-e and D-G-B, and a voice-led E-A-B-E progression.
+Current content: Lesson homework for the week of Dec 8, 2026, playable in any of the 12 major keys (pick one in the header; written in E). E major in five CAGED shapes (up and down, root to root, in 3rds) plus a 3-octave run across the neck through all of them, E triad inversions on G-B-e and D-G-B, and a voice-led E-A-B-E progression.
 
 ## Run it
 
@@ -49,7 +49,7 @@ Dockerfile, nginx.conf, docker-compose.yml
 
 ## Adding an exercise
 
-An exercise is a list of events. Each event is `{ notes: [{s, f}], units, root }`. Strings run 1 (high E) to 6 (low E), and `units` counts in the selected note value. Add an entry to `EXERCISES` in `js/exercises.js`:
+An exercise is a list of events. Each event is `{ notes: [{s, f}], units, root }`. Strings run 1 (high E) to 6 (low E), and `units` counts in the selected note value. Add an entry to the list in `exercisesFor()` in `js/exercises.js` (it gets the current key, so a generator can slide its frets the way the built-in ones do):
 
 ```js
 { id: 'my-lick', group: 'Licks', title: 'My first lick',
@@ -69,4 +69,4 @@ Everything is scheduled on the Web Audio clock with a short lookahead, one tick 
 ## Roadmap
 
 - Phase 2: listen through an audio interface (iRig) with monophonic pitch detection, hit/miss marks, and a "wait for the right note" mode. Browsers only allow audio input over `localhost` or HTTPS, which this Docker setup already covers on the machine you play on.
-- More keys: shapes are stored for E; transposing means shifting frets by the interval.
+- Minor keys, pentatonic and blues scales (all 12 major keys are in).

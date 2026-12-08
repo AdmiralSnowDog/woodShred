@@ -14,9 +14,38 @@ export const degree = (p, root) => DEG[(p - root + 12) % 12] ?? '?';
 export const chordRole = (p, root) => ({0:'r', 4:'t', 7:'f'})[(p - root + 12) % 12] || 'o';
 export const ROLE_LABEL = {r:'R', t:'3', f:'5', o:''};
 
-// Keys available, as root pitch classes. The current key is the `key` setting in main.js.
-// Note names are sharps only: right for E, but flat keys (F, Bb...) will need their own spelling.
-export const KEYS = {E: 4};
+// The 12 major keys, as root pitch classes, in picker order. The current key is the
+// `key` setting in main.js. F# rather than Gb and Db rather than C#: the usual guitar spellings.
+export const KEYS = {C: 0, Db: 1, D: 2, Eb: 3, E: 4, F: 5, 'F#': 6, G: 7, Ab: 8, A: 9, Bb: 10, B: 11};
+export const KEY_NAME = Object.fromEntries(Object.entries(KEYS).map(([n, p]) => [p, n]));
+export const TOP_FRET = 22;   // highest fret on the neck (fretboard.js NECK_FRETS)
+
+// ---- Spelling ----
+// In-key notes are spelled with each letter once (F# major has E#, F major has Bb).
+// Notes outside the key are spelled by their degree (b3 of E = G, of F = Ab), falling
+// back to the key's plain sharp/flat name when that would need B#, Cb, E#, Fb or a double.
+const LETTERS = 'CDEFGAB', LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
+export const FLATS = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const FLAT_KEYS = new Set([1, 3, 5, 8, 10]);   // Db Eb F Ab Bb
+const DEG_STEP = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6];   // semitones above the key -> letter steps (b2=1, #4=3, b6=5...)
+const ACC = { 0: '', 1: '#', 11: 'b' };
+export const plainName = (p, key = 4) => (FLAT_KEYS.has(key) ? FLATS : NAMES)[p];
+export function spell(p, key = 4) {
+  const i = (p - key + 12) % 12, letter = (LETTERS.indexOf(KEY_NAME[key][0]) + DEG_STEP[i]) % 7;
+  const acc = ACC[(p - LETTER_PC[letter] + 12) % 12];
+  if (acc == null) return plainName(p, key);
+  const name = LETTERS[letter] + acc;
+  return scaleSet(key).has(p) || !['B#', 'Cb', 'E#', 'Fb'].includes(name) ? name : plainName(p, key);
+}
+
+// A major triad spelled from its root name, letters a 3rd apart: 'C#' -> C# E# G#, 'Bb' -> Bb D F.
+export function triadSpelling(root) {
+  const L = LETTERS.indexOf(root[0].toUpperCase()), p0 = (LETTER_PC[L] + (root[1] === '#' ? 1 : root[1] === 'b' ? -1 : 0) + 12) % 12;
+  return [0, 4, 7].map((iv, k) => {
+    const l = (L + 2 * k) % 7, d = (p0 + iv - LETTER_PC[l] + 24) % 12;
+    return LETTERS[l] + ({ 0: '', 1: '#', 2: '##', 11: 'b', 10: 'bb' })[d];
+  });
+}
 
 // Pitch classes of the major scale on `root`.
 export const scaleSet = root => new Set([0, 2, 4, 5, 7, 9, 11].map(i => (root + i) % 12));
@@ -25,7 +54,7 @@ const KEY_DEG = {0:'1', 1:'b2', 2:'2', 3:'b3', 4:'3', 5:'4', 6:'#4', 7:'5', 8:'b
 export const keyDegree = (p, root) => KEY_DEG[(p - root + 12) % 12];
 
 // ============================================================================
-// SCALE SHAPES (E major)
+// SCALE SHAPES (written in E major; other keys slide them along the neck)
 // ----------------------------------------------------------------------------
 // One table per shape. Edit the fret numbers to match the book.
 //   frets   one row per string, written top to bottom like tab: high e first,
@@ -118,31 +147,69 @@ export const SHAPES = Object.fromEntries(Object.entries(SHAPE_TABLES).map(([k, t
 export const SHAPE_ORDER = ['D', 'C', 'A', 'G', 'E12'];
 export const SHAPE_VARIANTS = Object.keys(SHAPES).filter(k => SHAPES[k].variant);
 
-// Notes of a shape, low pitch to high.
-export function shapeNotes(key) {
-  const out = [];
-  for (const s in SHAPES[key].f) for (const f of SHAPES[key].f[s]) out.push({s:+s, f});
+// ---- Shapes in other keys ----
+// A shape id is a table key plus a fret offset: 'D' (as written, E major), 'D+3' (G major),
+// 'E12-9'. The fingering never changes; the whole shape slides along the neck.
+const shapeCache = {};
+export const shapeId = (t, off) => off ? `${t}${off > 0 ? '+' : ''}${off}` : t;
+export function shapeAt(id) {
+  if (shapeCache[id]) return shapeCache[id];
+  const [, t, o] = id.match(/^([A-Za-z]+\d*?)([+-]\d+)?$/), off = +(o || 0), base = SHAPES[t];
+  if (!base) return null;
+  const f = Object.fromEntries(Object.entries(base.f).map(([s, fr]) => [s, fr.map(x => x + off)]));
+  // "(open)" only while the shape really uses open strings; "(12)" is dropped, the frets say where.
+  const open = Object.values(f).flat().includes(0);
+  return shapeCache[id] = { ...base, id, table: t, off, a: base.a + off, b: base.b + off, f,
+    label: base.label.replace(/ \((12|open)\)$/, '') + (open ? ' (open)' : '') };
+}
+// The five shapes for a key, low on the neck to high. Each goes to the lowest place
+// with no open strings (window starting at fret 1 or above), which in E gives D C A G E(12).
+// Variants (the open E shape) appear only where they don't repeat a cycle shape.
+export function shapesForKey(key = 4) {
+  const d = (key - 4 + 12) % 12;
+  const place = (t, min) => { let off = d; while (SHAPES[t].a + off < min) off += 12; while (SHAPES[t].a + off - 12 >= min) off -= 12; return shapeId(t, off); };
+  const cycle = SHAPE_ORDER.map(t => place(t, 1)).sort((x, y) => shapeAt(x).a - shapeAt(y).a);
+  const sig = id => JSON.stringify(shapeNotes(id));
+  const taken = new Set(cycle.map(sig));
+  const variants = SHAPE_VARIANTS.map(t => place(t, 0)).filter(id => !taken.has(sig(id)));
+  return { cycle, variants };
+}
+
+// Notes of a shape (id), low pitch to high.
+export function shapeNotes(id) {
+  const sh = shapeAt(id), out = [];
+  for (const s in sh.f) for (const f of sh.f[s]) out.push({s:+s, f});
   return out.sort((x, y) => midi(x.s, x.f) - midi(y.s, y.f));
 }
 
-// Self-check for the shape tables. Returns a list of problems (empty = all good).
-export function checkShapes(root = KEYS.E) {
-  const steps = [0, 2, 4, 5, 7, 9, 11], scale = new Set(steps.map(i => (root + i) % 12));
+// Self-check for the shape tables, in every key. Returns a list of problems (empty = all good).
+export function checkShapes() {
   const problems = [];
-  for (const [k, sh] of Object.entries(SHAPES)) {
-    const where = n => `${Object.keys(STRING_NO)[n.s - 1]} fret ${n.f}`;
+  const where = n => `${Object.keys(STRING_NO)[n.s - 1]} fret ${n.f}`;
+  for (const sh of Object.values(SHAPES))
     for (const name in sh.frets) if (!STRING_NO[name]) problems.push(`${sh.label}: unknown string "${name}" (use e B G D A E)`);
-    const notes = shapeNotes(k), seen = new Map();
-    for (const n of notes) {
-      const m = midi(n.s, n.f), name = NAMES[m % 12];
-      if (seen.has(m)) problems.push(`${sh.label}: ${name} is played twice (${where(seen.get(m))} and ${where(n)})`);
-      else seen.set(m, n);
-      if (!scale.has(m % 12)) problems.push(`${sh.label}: ${name} at ${where(n)} is not in the key`);
-      if (n.f < sh.a || n.f > sh.b) problems.push(`${sh.label}: ${where(n)} is outside the window ${sh.a}-${sh.b}`);
+  for (const [kn, key] of Object.entries(KEYS)) {
+    const scale = scaleSet(key), { cycle, variants } = shapesForKey(key);
+    if (cycle.length !== SHAPE_ORDER.length) problems.push(`${kn}: ${cycle.length} shapes in the cycle`);
+    for (const id of [...cycle, ...variants]) {
+      const sh = shapeAt(id), tag = `${kn} ${sh.label} (${id})`, seen = new Map();
+      for (const n of shapeNotes(id)) {
+        const m = midi(n.s, n.f), name = spell(m % 12, key);
+        if (seen.has(m)) problems.push(`${tag}: ${name} is played twice (${where(seen.get(m))} and ${where(n)})`);
+        else seen.set(m, n);
+        if (!scale.has(m % 12)) problems.push(`${tag}: ${name} at ${where(n)} is not in the key`);
+        if (n.f < sh.a || n.f > sh.b) problems.push(`${tag}: ${where(n)} is outside the window ${sh.a}-${sh.b}`);
+        if (n.f < 0 || n.f > TOP_FRET) problems.push(`${tag}: ${where(n)} is off the neck`);
+      }
+      const ms = [...seen.keys()];
+      for (let m = Math.min(...ms) + 1; m < Math.max(...ms); m++)
+        if (scale.has(m % 12) && !seen.has(m)) problems.push(`${tag}: skips ${spell(m % 12, key)} (MIDI ${m})`);
     }
-    const ms = [...seen.keys()];
-    for (let m = Math.min(...ms) + 1; m < Math.max(...ms); m++)
-      if (scale.has(m % 12) && !seen.has(m)) problems.push(`${sh.label}: skips ${NAMES[m % 12]} (MIDI ${m})`);
+    // Spelling: the scale uses each letter once.
+    const letters = [0, 2, 4, 5, 7, 9, 11].map(i => spell((key + i) % 12, key)[0]);
+    if (new Set(letters).size !== 7) problems.push(`${kn} major spelled ${[0, 2, 4, 5, 7, 9, 11].map(i => spell((key + i) % 12, key)).join(' ')}`);
   }
+  for (const [p, key, want] of [[5, 6, 'E#'], [10, 5, 'Bb'], [7, 4, 'G'], [8, 5, 'Ab'], [0, 6, 'C'], [6, 1, 'Gb'], [3, 4, 'D#']])
+    if (spell(p, key) !== want) problems.push(`spell(${p}, ${KEY_NAME[key]}) = ${spell(p, key)}, expected ${want}`);
   return problems;
 }

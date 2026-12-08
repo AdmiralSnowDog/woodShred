@@ -1,6 +1,6 @@
 // UI wiring: settings, transport, keyboard, and the animation loop.
-import { NAMES, KEYS, SHAPES, pc, degree, chordRole, ROLE_LABEL, shapeNotes, checkShapes, scaleSet, keyDegree } from './theory.js';
-import { EXERCISES, PATTERNS, checkRoutes } from './exercises.js';
+import { KEYS, KEY_NAME, pc, degree, chordRole, ROLE_LABEL, shapeAt, shapeNotes, checkShapes, scaleSet, keyDegree, spell, plainName } from './theory.js';
+import { exercisesFor, PATTERNS, checkRoutes, checkTriads } from './exercises.js';
 import { Engine } from './audio.js';
 import { Fretboard, ROLE_COLOR, NECK_FRETS } from './fretboard.js';
 import { TabStrip } from './tabstrip.js';
@@ -19,26 +19,30 @@ const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)
 // Shape data self-check: edit mistakes in theory.js show up here.
 for (const p of checkShapes()) console.warn('[shapes]', p);
 for (const p of checkRoutes()) console.warn('[routes]', p);
+for (const p of checkTriads()) console.warn('[triads]', p);
 for (const p of checkQueries()) console.warn('[query]', p);
 for (const p of checkQuiz()) console.warn('[quiz]', p);
 
 const eng = new Engine(), fb = new Fretboard($('neck')), tab = new TabStrip($('tab'));
 let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = null, shownMap = null, loops = 0, stepPos = 0;
-const keyRoot = () => KEYS[S.key] ?? KEYS.E;   // the current key (only E has exercises so far)
+if (!(S.key in KEYS)) S.key = 'E';
+const keyRoot = () => KEYS[S.key];   // the current key, a pitch class
+const nm = p => spell(p, keyRoot());   // a note name spelled for the key
+let EXS = exercisesFor(keyRoot());   // the catalog in the current key
 
 const ROLE_NAME = { r: 'Root', t: '3rd', f: '5th' };
 const roleOf = (e, n) => chordRole(pc(n.s, n.f), e.root);
-const isChordEx = () => ex.group !== 'E major scale';
+const isChordEx = () => ex.kind !== 'scale';
 function labelOf(e, n) {
   const p = pc(n.s, n.f);
-  if (S.labels === 'n') return NAMES[p];
+  if (S.labels === 'n') return nm(p);
   return isChordEx() ? (ROLE_LABEL[chordRole(p, e.root)] || degree(p, e.root)) : degree(p, keyRoot());
 }
 const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n), shift: !!e.shift });
 
 // ---- Build exercise ----
 function build() {
-  ex = EXERCISES.find(x => x.id === S.ex) || EXERCISES[0];
+  ex = EXS.find(x => x.id === S.ex) || EXS[0];
   S.ex = ex.id; // a saved id that no longer exists falls back to the first exercise
   events = ex.build(S.pattern);
   eng.unitBeats = S.nv === '4' ? 1 : 0.5;
@@ -51,12 +55,12 @@ function backgroundFor(i) {
   const e = events[Math.max(0, i)];
   if (e.shape) {
     const key = e.shape;
-    return { key: 'shape-' + key + S.labels, band: SHAPES[key], notes: shapeNotes(key).map(n => decorate(e, n)) };
+    return { key: 'shape-' + key + S.labels, band: shapeAt(key), notes: shapeNotes(key).map(n => decorate(e, n)) };
   }
   // Triads/progressions: show every position the exercise visits, dimmed.
   const seen = new Map();
   events.forEach(ev => ev.notes.forEach(n => { const k = n.s + ':' + n.f; if (!seen.has(k)) seen.set(k, decorate(ev, n)); }));
-  return { key: 'all-' + ex.id + S.labels, band: null, notes: [...seen.values()] };
+  return { key: 'all-' + ex.id + S.key + S.labels, band: null, notes: [...seen.values()] };
 }
 
 // ---- Neck view ----
@@ -68,7 +72,7 @@ function viewWindow(i) {
   if (S.view === 'range') return { a: S.rangeFrom, b: S.rangeTo, shade: true };
   const e = events[i];
   let fs;
-  if (e.shape) fs = [SHAPES[e.shape].a, SHAPES[e.shape].b];
+  if (e.shape) fs = [shapeAt(e.shape).a, shapeAt(e.shape).b];
   else {  // triads/progressions: every note of the current chord block (same label)
     let lo = i, hi = i;
     while (lo > 0 && !events[lo - 1].shape && events[lo - 1].label === e.label) lo--;
@@ -98,7 +102,7 @@ function mapNotes(e, taken) {
     const p = pc(s, f), inKey = scale.has(p), n = { s, f };
     if (!inKey && S.noteMap !== 'all') continue;
     out.push(inKey ? { ...decorate(e, n), inKey }
-      : { s, f, inKey, role: 'o', label: S.labels === 'n' ? NAMES[p] : keyDegree(p, key) });
+      : { s, f, inKey, role: 'o', label: S.labels === 'n' ? nm(p) : keyDegree(p, key) });
   }
   return out;
 }
@@ -122,7 +126,7 @@ function renderQuery() {
     const p = pc(s, f);
     if (!query.pcs.has(p) || (query.strings && !query.strings.has(s)) || f < query.fmin || f > query.fmax) continue;
     const role = chordRole(p, query.roleRoot);
-    const label = S.labels === 'n' ? NAMES[p] : query.chord ? (ROLE_LABEL[role] || query.degreeLabel(p)) : query.degreeLabel(p);
+    const label = S.labels === 'n' ? nm(p) : query.chord ? (ROLE_LABEL[role] || query.degreeLabel(p)) : query.degreeLabel(p);
     notes.push({ s, f, role, label });
     (where[s] = where[s] || []).push(f);
   }
@@ -161,16 +165,17 @@ function show(i) {
   fb.setWindow(viewWindow(idx));
   // Now-playing panel
   const shownEv = i < 0 ? events[0] : e;
-  const names = shownEv.notes.map(n => NAMES[pc(n.s, n.f)]);
+  const names = shownEv.notes.map(n => nm(pc(n.s, n.f)));
   $('nowNote').textContent = i < 0 ? 'Ready' : (shownEv.chord ? names.join(' ') : names[0]);
   const r = shownEv.notes.length === 1 ? roleOf(shownEv, shownEv.notes[0]) : 'chord';
   const roleEl = $('nowRole');
   roleEl.dataset.r = r;
   roleEl.textContent = i < 0 ? '' : r === 'chord' ? 'Chord' :
     (ROLE_NAME[r] || (isChordEx() ? '' : 'Degree ' + degree(pc(shownEv.notes[0].s, shownEv.notes[0].f), keyRoot())));
-  $('nowLabel').textContent = shownEv.label || (shownEv.shape ? SHAPES[shownEv.shape].label : ex.title);
-  $('nowSource').textContent = shownEv.shape ? SHAPES[shownEv.shape].source || '' : '';
-  const nx = ghosts[0] ? ghosts[0].map(n => NAMES[pc(n.s, n.f)]).join(' ') : '';
+  const sh = shownEv.shape && shapeAt(shownEv.shape);
+  $('nowLabel').textContent = shownEv.label || (sh ? `${sh.label} · frets ${sh.a}–${sh.b}` : ex.title);
+  $('nowSource').textContent = sh ? sh.source || '' : '';
+  const nx = ghosts[0] ? ghosts[0].map(n => nm(pc(n.s, n.f))).join(' ') : '';
   $('nowNext').textContent = i < 0 ? names.join(' ') : nx;
 }
 
@@ -235,7 +240,9 @@ const session = { right: 0, total: 0, streak: 0, best: 0, ms: 0 };
 const STR_NAME = ['', 'high e', 'B', 'G', 'D', 'A', 'low E'];
 const quizKind = () => S.labels === 'n' ? 'n' : 'd';
 const quizScope = () => S.view === 'range' ? [S.rangeFrom, S.rangeTo] : [0, NECK_FRETS];
-const askLabel = p => S.labels === 'n' ? NAMES[p] : keyDegree(p, keyRoot());
+// Quiz note names: spelled for the key when the quiz is In key, otherwise the key's plain sharps or flats.
+const quizName = p => S.quizNotes === 'key' ? nm(p) : plainName(p, keyRoot());
+const askLabel = p => S.labels === 'n' ? quizName(p) : keyDegree(p, keyRoot());
 const heatColor = w => w < 0.2 ? '#3a9a5b' : w < 0.45 ? '#9bb04a' : w < 0.7 ? '#e0a526' : '#d9412b';
 
 function enterQuiz() {
@@ -279,7 +286,7 @@ function drawQuiz() {
   if (!q) { big = '–'; prompt = 'No notes in this range'; hint = 'Widen the Range, pick another string, or change Notes.'; }
   else if (q.type === 'name') {
     marks.push(q.result ? { s: q.s, f: q.f, state: q.result, label: askLabel(q.p) } : { s: q.s, f: q.f, state: 'ask' });
-    prompt = S.labels === 'n' ? 'What note is this?' : `What degree of ${NAMES[keyRoot()]} major is this?`;
+    prompt = S.labels === 'n' ? 'What note is this?' : `What degree of ${S.key} major is this?`;
     if (q.result === 'right') { big = askLabel(q.p); hint = `Right · ${(q.ms / 1000).toFixed(1)} s`; }
     else if (q.result === 'wrong') { big = askLabel(q.p); hint = `It's ${askLabel(q.p)}, you said ${q.said}. Space for the next one.`; }
     else if (pending) { big = pending.text + '…'; hint = 'Add # or b, or wait'; }
@@ -318,7 +325,7 @@ function answerName(val, at = performance.now()) {
   const ok = val === want;
   record(quizStats, quizKind(), q.s, q.f, ok, ms); saveStats(quizStats);
   score(ok, ms);
-  Object.assign(q, { result: ok ? 'right' : 'wrong', ms, said: S.labels === 'n' ? NAMES[val] : DEGREE_ANSWERS[val] });
+  Object.assign(q, { result: ok ? 'right' : 'wrong', ms, said: S.labels === 'n' ? quizName(val) : DEGREE_ANSWERS[val] });
   qLock = true; drawQuiz();
   if (ok) qTimer = setTimeout(newQuestion, 900);
 }
@@ -372,7 +379,7 @@ function quizKey(e) {
   return false;
 }
 function fillAnswers() {
-  const labels = S.labels === 'n' ? NAMES : DEGREE_ANSWERS;
+  const labels = S.labels === 'n' ? [...Array(12).keys()].map(quizName) : DEGREE_ANSWERS;
   $('qButtons').innerHTML = labels.map((l, i) => `<button data-v="${i}">${l}</button>`).join('');
 }
 
@@ -408,13 +415,14 @@ function frame(ts) {
 
 // ---- Controls ----
 function fillSelects() {
-  const groups = [...new Set(EXERCISES.map(x => x.group))];
+  $('key').innerHTML = Object.keys(KEYS).map(k => `<option value="${k}">${k} major</option>`).join('');
+  const groups = [...new Set(EXS.map(x => x.group))];
   $('exercise').innerHTML = groups.map(g => `<optgroup label="${g}">` +
-    EXERCISES.filter(x => x.group === g).map(x => `<option value="${x.id}">${x.title}</option>`).join('') + '</optgroup>').join('');
+    EXS.filter(x => x.group === g).map(x => `<option value="${x.id}">${x.title}</option>`).join('') + '</optgroup>').join('');
   $('pattern').innerHTML = Object.entries(PATTERNS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
 }
 function syncUI() {
-  $('exercise').value = S.ex; $('pattern').value = S.pattern;
+  $('key').value = S.key; $('exercise').value = S.ex; $('pattern').value = S.pattern;
   setBpm(S.bpm);
   ['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).checked = S[k]);
   fb.setMarkers(S.inlays, S.sideDots);
@@ -459,6 +467,12 @@ function setMode(m) {
   if (m === 'step') stepPos = events[stepIdx].start;
 }
 
+// Key: rebuild the catalog in the new key (same exercise ids), re-run any Find query against it.
+$('key').addEventListener('change', e => {
+  S.key = e.target.value; EXS = exercisesFor(keyRoot()); fillSelects();
+  set('key', S.key, true);
+  if (query) runQuery($('find').value);
+});
 $('exercise').addEventListener('change', e => set('ex', e.target.value, true));
 $('pattern').addEventListener('change', e => set('pattern', e.target.value, true));
 $('play').addEventListener('click', () => running ? stop() : start());

@@ -21,8 +21,8 @@ No Docker: `cd app && python3 -m http.server 8080` (ES modules don't load from f
 ```
 app/index.html        shell + controls (ids are referenced from main.js)
 app/styles.css        theme tokens: --root red, --third blue, --fifth gold, --wood rosewood
-app/js/theory.js      pitch math (strings 1=high e .. 6=low E), KEYS, scaleSet/keyDegree, shape tables for E major, checkShapes()
-app/js/exercises.js   generators (upDown, rootToRoot, thirds, ROUTES across the neck, triad cycles, I-IV-V) + EXERCISES catalog
+app/js/theory.js      pitch math (strings 1=high e .. 6=low E), KEYS, spell(), scaleSet/keyDegree, shape tables (written in E), shapeAt/shapesForKey, checkShapes()
+app/js/exercises.js   generators (upDown, rootToRoot, thirds, ROUTES across the neck, triad cycles, I-IV-V) + exercisesFor(key) catalog, checkRoutes/checkTriads
 app/js/audio.js       Engine: Web Audio lookahead scheduler; ticks of one note-unit drive both click and notes
 app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, inlays, sidedots, map, bg (shape), query, shade, pin (string names), ghost (next 2), live; view = viewBox pan
 app/js/tabstrip.js    canvas tab strip scrolling past a fixed playhead
@@ -41,9 +41,11 @@ Shape data lives in `SHAPE_TABLES` in `theory.js`, one table per shape: `frets` 
 - Name shapes by CAGED root positions, not by fret position or the teacher's position numbers; put that numbering in `source`.
 - Ask Andy before changing fingering data.
 
+Other keys never add fingering data: a shape slides along the neck. A shape id is the table key plus a fret offset (`'D'`, `'D+3'`, `'E12-9'`); `shapeAt(id)` returns the moved shape (frets, window, label) and every shape lookup goes through it. `shapesForKey(key)` puts each cycle shape at the lowest place with no open strings (window starting at fret 1+), sorted low to high, which in E gives D C A G E(12); in G it's E D C A G. Variants only appear where they don't repeat a cycle shape (the open E shape: only in E). Labels drop "(12)" and say "(open)" only when the moved shape uses open strings; the UI adds "frets a–b". `checkShapes()` checks every key.
+
 ## Page layout
 
-Top to bottom: header (exercise, pattern, Timed / Step / Quiz, "?" keyboard help), the now line, the neck, then one toolbar under the neck (View + range, Map, Names / Degrees, Find, Dots). The Find bar (with example chips) opens from the toolbar; closing it clears the highlights. Below the stage is one transport card: Play (Timed) or the step arrows (Step), tempo, note value, Click, Loop, and a "More" drawer (count-in, reference tone, volume, speed-up ladder). Quiz mode hides the transport, tab strip and Find; the quiz bar and answer buttons take their place. Popovers are `<details class="pop">` and close on an outside click or Escape.
+Top to bottom: header (key, exercise, pattern, Timed / Step / Quiz, "?" keyboard help), the now line, the neck, then one toolbar under the neck (View + range, Map, Names / Degrees, Find, Dots). The Find bar (with example chips) opens from the toolbar; closing it clears the highlights. Below the stage is one transport card: Play (Timed) or the step arrows (Step), tempo, note value, Click, Loop, and a "More" drawer (count-in, reference tone, volume, speed-up ladder). Quiz mode hides the transport, tab strip and Find; the quiz bar and answer buttons take their place. Popovers are `<details class="pop">` and close on an outside click or Escape.
 
 - Show controls only in the mode that uses them (hide, don't disable). Settings you set once go in More or a popover, not on the main rows.
 - Two control heights: `--h` (44px: header, mode switch, transport, quiz answers) and `--h-sm` (36px: everything else).
@@ -55,11 +57,11 @@ Settings `view` (`full` | `follow` | `range`), `rangeFrom`, `rangeTo`, and `inla
 
 ## Key and note map
 
-Setting `key` (default `'E'`, no picker yet) is the current key; read it through `keyRoot()` in main.js, never `KEYS.E` directly in UI code (exercise data in exercises.js is still written for E). Setting `noteMap`: `off` | `scale` | `all`. The map layer draws every fret 0..NECK_FRETS: key notes role-coloured relative to the event's root (so it follows the chord in I-IV-V), other degrees neutral pearl; notes outside the key as faint rings labelled by name or `keyDegree()` (b2 b3 #4 b6 b7). It skips spots the shape/background layer already draws, and with the map on the shape layer is drawn solid with an outline.
+Setting `key` is a key name (`'E'`, `'Bb'`, `'F#'`; picker in the header, all 12 major keys); read the pitch class through `keyRoot()` in main.js, never `KEYS.E` in UI code. Exercise data is written in E; `exercisesFor(key)` builds the catalog in the current key with the same ids (saved settings keep working) and key-aware titles. Changing key rebuilds the catalog and re-runs any Find query. Setting `noteMap`: `off` | `scale` | `all`. The map layer draws every fret 0..NECK_FRETS: key notes role-coloured relative to the event's root (so it follows the chord in I-IV-V), other degrees neutral pearl; notes outside the key as faint rings labelled by name or `keyDegree()` (b2 b3 #4 b6 b7). It skips spots the shape/background layer already draws, and with the map on the shape layer is drawn solid with an outline.
 
 Visibility ranking (keep it when restyling): live note > ghost rings > query highlights > shape notes > map key notes > map notes outside the key. The white rim and halo are reserved for the live note.
 
-Note names are sharps only (`NAMES`): fine for E; flat keys will need per-key spelling.
+Note names go through `spell(p, key)` (`nm()` in main.js), never `NAMES` directly: in-key notes use each letter once (F# major has E#, F major has Bb); notes outside the key are spelled by degree (b3 of F = Ab), falling back to the key's plain sharps/flats (`plainName`) rather than B#, Cb, E#, Fb or doubles. Picker spellings: F# not Gb, Db not C#. The quiz uses `plainName` unless its notes are In key (so a naturals drill in F# still says F), and accepts any spelling. Find spells chords from the typed root (`triadSpelling`: C# chord = C# E# G#).
 
 ## Find on neck (query box)
 
@@ -72,6 +74,10 @@ Note names are sharps only (`NAMES`): fine for E; flat keys will need per-key sp
 ## Routes
 
 `ROUTES` in exercises.js: `{from, to, shapes, shifts}`. The scale climbs from `from` to `to` (MIDI) through `shapes` in order, moving to the next shape on `shifts[i]` (a string/fret both shapes contain), then comes back down the same way. Notes are looked up in the shape tables; `checkRoutes()` warns (`[routes]`) if a shape no longer has a route note or a shift note isn't shared.
+
+In other keys the whole route slides by one amount (`routeInKey`), so the fingering and shift points stay the same. Where 3 octaves won't fit under fret 22 (B, C, Db, D, Eb) it slides down instead, drops notes below fret 0 and keeps the root-to-root part left: 2 octaves. A shift note left at either end stays in the shape that's played. `checkRoutes()` runs every key.
+
+Triad cycles keep their three inversions and slide each one to the lowest place on the neck, sorted low to high, then repeat the first an octave up. I-IV-V zones slide as a block (voice leading kept); titles give the frets. `checkTriads()` (`[triads]`) checks every block is on the neck and spells the right triad.
 
 ## Gotchas
 
@@ -88,4 +94,4 @@ Load http://localhost:8080, check the browser console for errors, and play at le
 
 1. Feature tweaks (Andy's list): C = note map (Off / Scale notes / All notes, key as a variable); D = a query box ("all the A's", "thirds in E major", "b7") parsed locally with a small fixed grammar, no LLM/API, highlighting on the note-map layer.
 2. Phase 2: listen through an audio interface (iRig HD X) with monophonic pitch detection (e.g. the Pitchy library), hit/miss feedback, and a "wait for the right note" mode. getUserMedia only works on localhost or HTTPS, so test it on the machine you're playing on. Strummed chords (polyphonic detection) are out of scope; check triads arpeggiated.
-3. More keys and new homework as lessons progress (transposing = shift frets by the interval).
+3. New homework as lessons progress. All 12 major keys are done; minor keys, pentatonic and blues come next (the relative minor reuses the major key's shapes).
