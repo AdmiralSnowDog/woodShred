@@ -36,6 +36,10 @@
         <button id="viewFull" aria-pressed="true">Full neck</button><button id="viewFollow" aria-pressed="false">Follow shape</button><button id="viewRange" aria-pressed="false">Range</button>
       </div>
       <span id="rangeWrap" class="rangeWrap" hidden>frets <input id="rangeFrom" type="number" min="0" max="22" aria-label="From fret"> to <input id="rangeTo" type="number" min="0" max="22" aria-label="To fret"></span>
+      <span class="viewLbl">Note map</span>
+      <div class="seg" role="group" aria-label="Note map">
+        <button id="mapOff" aria-pressed="true">Off</button><button id="mapScale" aria-pressed="false">Scale notes</button><button id="mapAll" aria-pressed="false">All notes</button>
+      </div>
     </div>
     <div id="neck" class="neckWrap"></div>
     <canvas id="tab" class="tab" aria-label="Scrolling tab"></canvas>

@@ -1,5 +1,7 @@
-// SVG fretboard. Layers, bottom to top: shape band, neck, dimmed background notes,
-// range shade, pinned string names, ghost rings (next 2), live notes.
+// SVG fretboard. Layers, bottom to top: shape band, neck, note map, background
+// (shape) notes, range shade, pinned string names, ghost rings (next 2), live notes.
+// Visibility ranking, most to least: live > ghosts > shape notes > map key notes >
+// map notes outside the key. Keep it that way when restyling.
 // The whole neck is always drawn; the view (Full / Follow / Range) only moves the
 // viewBox, so panning never redraws notes.
 export const NECK_FRETS = 22;           // change to 24 for a 24-fret neck
@@ -34,14 +36,14 @@ export class Fretboard {
       o += `<line x1="${L - 44}" x2="${L + FRETS * W}" y1="${Y(s)}" y2="${Y(s)}" stroke="#d9d1c1" stroke-width="${0.9 + s * 0.32}"/>`;
     for (let f = 0; f <= FRETS; f++)
       o += `<text x="${X(f)}" y="${HEIGHT - 10}" text-anchor="middle" font-size="12.5" fill="currentColor" opacity="${BOLD.has(f) ? .9 : .45}">${f}</text>`;
-    o += `<g class="bg"></g><g class="shade"></g>`;
+    o += `<g class="map"></g><g class="bg"></g><g class="shade"></g>`;
     // String names stay on the left edge of the view while the neck pans under them.
     o += `<g class="pin"><rect x="0" y="${T - 16}" width="${PIN - 4}" height="${5 * G + 32}" fill="var(--panel)" opacity=".92"/>` +
       ['e', 'B', 'G', 'D', 'A', 'E'].map((n, i) => `<text x="10" y="${Y(i + 1) + 4}" font-size="12" fill="currentColor" opacity=".6">${n}</text>`).join('') + `</g>`;
     o += `<g class="ghost"></g><g class="live"></g></svg>`;
     el.innerHTML = o;
     this.svg = el.querySelector('svg');
-    for (const k of ['band', 'bg', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
+    for (const k of ['band', 'map', 'bg', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
 
     // View state: current and target viewBox x/width, in SVG units.
     this.vx = 0; this.vw = WIDTH; this.win = null; this.snapNext = true;
@@ -95,11 +97,24 @@ export class Fretboard {
       `<text x="${(x1 + x2) / 2}" y="22" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">${text}</text>`;
   }
 
-  // notes: [{s,f,role,label}]
-  setBackground(notes) {
+  // Shape (or exercise) notes: [{s,f,role,label}]. strong = the note map is on, so
+  // draw them solid with an outline to stay above the map's key notes.
+  setBackground(notes, strong = false) {
     this.bg.innerHTML = notes.map(n =>
-      `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="10" fill="${ROLE_COLOR[n.role]}" opacity="${n.role === 'o' ? .4 : .5}"/>` +
-      `<text x="${X(n.f)}" y="${Y(n.s) + 3.8}" text-anchor="middle" font-size="9.5" font-weight="600" fill="${ROLE_TEXT[n.role]}" opacity=".75">${n.label}</text>`
+      `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="10" fill="${ROLE_COLOR[n.role]}" opacity="${strong ? (n.role === 'o' ? .62 : .8) : n.role === 'o' ? .4 : .5}"` +
+        (strong ? ` stroke="#fff" stroke-width="1.2" stroke-opacity=".55"` : '') + `/>` +
+      `<text x="${X(n.f)}" y="${Y(n.s) + 3.8}" text-anchor="middle" font-size="9.5" font-weight="${strong ? 700 : 600}" fill="${ROLE_TEXT[n.role]}" opacity="${strong ? .9 : .75}">${n.label}</text>`
+    ).join('');
+  }
+
+  // Note map: [{s,f,role,label,inKey}]. Key notes: smaller and softer than shape notes,
+  // role-coloured (neutral pearl for other degrees). Outside the key: faint ring, small label.
+  setMap(notes) {
+    this.map.innerHTML = notes.map(n => n.inKey
+      ? `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="8.5" fill="${ROLE_COLOR[n.role]}" opacity="${n.role === 'o' ? .32 : .48}"/>` +
+        `<text x="${X(n.f)}" y="${Y(n.s) + 3.2}" text-anchor="middle" font-size="8.5" font-weight="600" fill="${n.role === 'o' ? '#f4efe6' : ROLE_TEXT[n.role]}" opacity=".9">${n.label}</text>`
+      : `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="7.5" fill="none" stroke="#efe6d6" stroke-opacity=".22"/>` +
+        `<text x="${X(n.f)}" y="${Y(n.s) + 3}" text-anchor="middle" font-size="8" fill="#efe6d6" opacity=".5">${n.label}</text>`
     ).join('');
   }
 

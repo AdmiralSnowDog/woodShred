@@ -1,5 +1,5 @@
 // UI wiring: settings, transport, keyboard, and the animation loop.
-import { NAMES, KEYS, SHAPES, pc, degree, chordRole, ROLE_LABEL, shapeNotes, checkShapes } from './theory.js';
+import { NAMES, KEYS, SHAPES, pc, degree, chordRole, ROLE_LABEL, shapeNotes, checkShapes, scaleSet, keyDegree } from './theory.js';
 import { EXERCISES, PATTERNS, checkRoutes } from './exercises.js';
 import { Engine } from './audio.js';
 import { Fretboard, ROLE_COLOR, NECK_FRETS } from './fretboard.js';
@@ -8,7 +8,7 @@ import { TabStrip } from './tabstrip.js';
 const $ = id => document.getElementById(id);
 const DEFAULTS = { ex: 'scale-D', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
   loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120,
-  view: 'full', rangeFrom: 10, rangeTo: 17 };
+  view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', noteMap: 'off' };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ft-settings') || '{}') }; } catch (e) {}
 const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)); } catch (e) {} };
@@ -18,7 +18,8 @@ for (const p of checkShapes()) console.warn('[shapes]', p);
 for (const p of checkRoutes()) console.warn('[routes]', p);
 
 const eng = new Engine(), fb = new Fretboard($('neck')), tab = new TabStrip($('tab'));
-let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = null, loops = 0, stepPos = 0;
+let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = null, shownMap = null, loops = 0, stepPos = 0;
+const keyRoot = () => KEYS[S.key] ?? KEYS.E;   // the current key (only E has exercises so far)
 
 const ROLE_NAME = { r: 'Root', t: '3rd', f: '5th' };
 const roleOf = (e, n) => chordRole(pc(n.s, n.f), e.root);
@@ -26,7 +27,7 @@ const isChordEx = () => ex.group !== 'E major scale';
 function labelOf(e, n) {
   const p = pc(n.s, n.f);
   if (S.labels === 'n') return NAMES[p];
-  return isChordEx() ? (ROLE_LABEL[chordRole(p, e.root)] || degree(p, e.root)) : degree(p, KEYS.E);
+  return isChordEx() ? (ROLE_LABEL[chordRole(p, e.root)] || degree(p, e.root)) : degree(p, keyRoot());
 }
 const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n), shift: !!e.shift });
 
@@ -37,7 +38,7 @@ function build() {
   events = ex.build(S.pattern);
   eng.unitBeats = S.nv === '4' ? 1 : 0.5;
   eng.load(events);
-  stepIdx = 0; stepPos = 0; shownIdx = null; shownBg = null;
+  stepIdx = 0; stepPos = 0; shownIdx = null; shownBg = null; shownMap = null;
   $('patternWrap').style.visibility = ex.usesPattern ? 'visible' : 'hidden';
 }
 
@@ -81,6 +82,22 @@ function viewWindow(i) {
   return { a: Math.max(0, a), b: Math.min(NECK_FRETS, b) };
 }
 
+// ---- Note map ----
+// Every fret on every string (Scale notes: only the key). Roles follow the event's
+// root (the chord in I-IV-V); key membership and out-of-key labels follow the key.
+// Spots the shape/background layer already draws are left out.
+function mapNotes(e, taken) {
+  const key = keyRoot(), scale = scaleSet(key), out = [];
+  for (let s = 1; s <= 6; s++) for (let f = 0; f <= NECK_FRETS; f++) {
+    if (taken.has(s + ':' + f)) continue;
+    const p = pc(s, f), inKey = scale.has(p), n = { s, f };
+    if (!inKey && S.noteMap !== 'all') continue;
+    out.push(inKey ? { ...decorate(e, n), inKey }
+      : { s, f, inKey, role: 'o', label: S.labels === 'n' ? NAMES[p] : keyDegree(p, key) });
+  }
+  return out;
+}
+
 function show(i) {
   if (i === shownIdx) return;
   shownIdx = i;
@@ -88,8 +105,13 @@ function show(i) {
   const bg = backgroundFor(idx);
   if (bg.key !== shownBg) {
     shownBg = bg.key;
-    fb.setBackground(bg.notes);
+    fb.setBackground(bg.notes, S.noteMap !== 'off');
     if (bg.band) fb.setBand(bg.band.a, bg.band.b, bg.band.label); else fb.setBand(null);
+  }
+  const mapKey = [S.noteMap, S.labels, S.key, e.root, bg.key].join('|');
+  if (mapKey !== shownMap) {
+    shownMap = mapKey;
+    fb.setMap(S.noteMap === 'off' ? [] : mapNotes(e, new Set(bg.notes.map(n => n.s + ':' + n.f))));
   }
   const live = i < 0 ? [] : e.notes.map(n => decorate(e, n));
   const after = i < 0 ? [0, 1] : [1, 2];
@@ -105,7 +127,7 @@ function show(i) {
   const roleEl = $('nowRole');
   roleEl.dataset.r = r;
   roleEl.textContent = i < 0 ? '' : r === 'chord' ? 'Chord' :
-    (ROLE_NAME[r] || (isChordEx() ? '' : 'Degree ' + degree(pc(shownEv.notes[0].s, shownEv.notes[0].f), KEYS.E)));
+    (ROLE_NAME[r] || (isChordEx() ? '' : 'Degree ' + degree(pc(shownEv.notes[0].s, shownEv.notes[0].f), keyRoot())));
   $('nowLabel').textContent = shownEv.label || (shownEv.shape ? SHAPES[shownEv.shape].label : ex.title);
   $('nowSource').textContent = shownEv.shape ? SHAPES[shownEv.shape].source || '' : '';
   const nx = ghosts[0] ? ghosts[0].map(n => NAMES[pc(n.s, n.f)]).join(' ') : '';
@@ -212,10 +234,11 @@ function syncUI() {
   press('viewFull', S.view === 'full'); press('viewFollow', S.view === 'follow'); press('viewRange', S.view === 'range');
   $('rangeFrom').value = S.rangeFrom; $('rangeTo').value = S.rangeTo;
   $('rangeWrap').hidden = S.view !== 'range';
+  press('mapOff', S.noteMap === 'off'); press('mapScale', S.noteMap === 'scale'); press('mapAll', S.noteMap === 'all');
   $('play').disabled = S.mode === 'step';
   $('prev').disabled = $('next').disabled = S.mode !== 'step';
 }
-const set = (k, v, rebuild) => { S[k] = v; save(); syncUI(); if (rebuild) restartIfRunning(); else applyEngine(); shownIdx = null; shownBg = null; };
+const set = (k, v, rebuild) => { S[k] = v; save(); syncUI(); if (rebuild) restartIfRunning(); else applyEngine(); shownIdx = null; shownBg = null; shownMap = null; };
 
 $('exercise').addEventListener('change', e => set('ex', e.target.value, true));
 $('pattern').addEventListener('change', e => set('pattern', e.target.value, true));
@@ -233,6 +256,9 @@ $('lblN').addEventListener('click', () => set('labels', 'n'));
 $('viewFull').addEventListener('click', () => set('view', 'full'));
 $('viewFollow').addEventListener('click', () => set('view', 'follow'));
 $('viewRange').addEventListener('click', () => set('view', 'range'));
+$('mapOff').addEventListener('click', () => set('noteMap', 'off'));
+$('mapScale').addEventListener('click', () => set('noteMap', 'scale'));
+$('mapAll').addEventListener('click', () => set('noteMap', 'all'));
 // Range: at least 4 frets, kept on the neck.
 ['rangeFrom', 'rangeTo'].forEach(k => $(k).addEventListener('change', () => {
   let a = parseInt($('rangeFrom').value, 10), b = parseInt($('rangeTo').value, 10);

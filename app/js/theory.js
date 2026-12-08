@@ -14,7 +14,15 @@ export const degree = (p, root) => DEG[(p - root + 12) % 12] ?? '?';
 export const chordRole = (p, root) => ({0:'r', 4:'t', 7:'f'})[(p - root + 12) % 12] || 'o';
 export const ROLE_LABEL = {r:'R', t:'3', f:'5', o:''};
 
+// Keys available, as root pitch classes. The current key is the `key` setting in main.js.
+// Note names are sharps only: right for E, but flat keys (F, Bb...) will need their own spelling.
 export const KEYS = {E: 4};
+
+// Pitch classes of the major scale on `root`.
+export const scaleSet = root => new Set([0, 2, 4, 5, 7, 9, 11].map(i => (root + i) % 12));
+// Degree of any pitch class relative to a major key: 1-7 in the key, b2 b3 #4 b6 b7 outside it.
+const KEY_DEG = {0:'1', 1:'b2', 2:'2', 3:'b3', 4:'3', 5:'4', 6:'#4', 7:'5', 8:'b6', 9:'6', 10:'b7', 11:'7'};
+export const keyDegree = (p, root) => KEY_DEG[(p - root + 12) % 12];
 
 // ============================================================================
 // SCALE SHAPES (E major)
@@ -137,12 +145,4 @@ export function checkShapes(root = KEYS.E) {
       if (scale.has(m % 12) && !seen.has(m)) problems.push(`${sh.label}: skips ${NAMES[m % 12]} (MIDI ${m})`);
   }
   return problems;
-}
-
-// Every note of the key between two frets, for the dimmed background.
-export function keyNotes(root, a = 0, b = 16) {
-  const scale = new Set([0,2,4,5,7,9,11].map(i => (root + i) % 12));
-  const out = [];
-  for (let s = 1; s <= 6; s++) for (let f = a; f <= b; f++) if (scale.has(pc(s, f))) out.push({s, f});
-  return out;
 }
