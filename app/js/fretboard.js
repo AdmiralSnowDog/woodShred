@@ -26,8 +26,17 @@ export class Fretboard {
     let o = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" class="neck" role="img" aria-label="Guitar neck, frets 0 to ${FRETS}">`;
     o += `<g class="band"></g>`;
     o += `<rect x="${L}" y="${T - 12}" width="${FRETS * W}" height="${5 * G + 24}" rx="4" fill="var(--wood)"/>`;
+    // Inlays: position dots on the face of the neck (toggle: setMarkers).
+    o += `<g class="inlays">`;
     DOTS.forEach(f => o += `<circle cx="${X(f)}" cy="${T + 2 * G + G / 2}" r="6.5" fill="#efe6d6" opacity=".55"/>`);
     DOUBLE.forEach(f => [1.5, 3.5].forEach(k => o += `<circle cx="${X(f)}" cy="${T + k * G}" r="6.5" fill="#efe6d6" opacity=".55"/>`));
+    o += `</g>`;
+    // Side dots: small dots along the top edge, above the high e string. (A real guitar
+    // has them on the edge facing the player, the low E side, which is the bottom here.)
+    o += `<g class="sidedots">`;
+    DOTS.forEach(f => o += `<circle cx="${X(f)}" cy="${T - 18}" r="2.6" fill="currentColor" opacity=".6"/>`);
+    DOUBLE.forEach(f => [-5, 5].forEach(d => o += `<circle cx="${X(f) + d}" cy="${T - 18}" r="2.6" fill="currentColor" opacity=".6"/>`));
+    o += `</g>`;
     for (let i = 0; i <= FRETS; i++) {
       const x = L + i * W;
       o += `<line x1="${x}" x2="${x}" y1="${T - 12}" y2="${T + 5 * G + 12}" stroke="${i ? '#b8ae9e' : '#f1e9da'}" stroke-width="${i ? 2.4 : 7}"/>`;
@@ -43,7 +52,7 @@ export class Fretboard {
     o += `<g class="ghost"></g><g class="live"></g></svg>`;
     el.innerHTML = o;
     this.svg = el.querySelector('svg');
-    for (const k of ['band', 'map', 'bg', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
+    for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
 
     // View state: current and target viewBox x/width, in SVG units.
     this.vx = 0; this.vw = WIDTH; this.win = null; this.snapNext = true;
@@ -89,12 +98,18 @@ export class Fretboard {
     this.pin.setAttribute('transform', `translate(${vx.toFixed(2)} 0)`);
   }
 
+  // Show or hide the inlay dots on the neck face and the side dots along the top edge.
+  setMarkers(inlays, side) {
+    this.inlays.style.display = inlays ? '' : 'none';
+    this.sidedots.style.display = side ? '' : 'none';
+  }
+
   setBand(a, b, text) {
     if (a == null) { this.band.innerHTML = ''; return; }
     const x1 = a === 0 ? L - 42 : L + (a - 1) * W, x2 = L + b * W;
     this.band.innerHTML =
       `<rect x="${x1}" y="4" width="${x2 - x1}" height="${HEIGHT - 26}" rx="10" fill="var(--band)"/>` +
-      `<text x="${(x1 + x2) / 2}" y="22" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">${text}</text>`;
+      `<text x="${(x1 + x2) / 2}" y="18" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">${text}</text>`;
   }
 
   // Shape (or exercise) notes: [{s,f,role,label}]. strong = the note map is on, so

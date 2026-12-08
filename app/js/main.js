@@ -8,7 +8,7 @@ import { TabStrip } from './tabstrip.js';
 const $ = id => document.getElementById(id);
 const DEFAULTS = { ex: 'scale-D', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
   loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120,
-  view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', noteMap: 'off' };
+  view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', noteMap: 'off', inlays: true, sideDots: true };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ft-settings') || '{}') }; } catch (e) {}
 const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)); } catch (e) {} };
@@ -224,7 +224,8 @@ function fillSelects() {
 function syncUI() {
   $('exercise').value = S.ex; $('pattern').value = S.pattern;
   setBpm(S.bpm);
-  ['click', 'tone', 'countIn', 'loop', 'ladder'].forEach(k => $(k).checked = S[k]);
+  ['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).checked = S[k]);
+  fb.setMarkers(S.inlays, S.sideDots);
   $('volume').value = S.volume;
   $('ladStep').value = S.ladStep; $('ladEvery').value = S.ladEvery; $('ladMax').value = S.ladMax;
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
@@ -269,7 +270,7 @@ $('mapAll').addEventListener('click', () => set('noteMap', 'all'));
   S.rangeFrom = a; S.rangeTo = b; save(); syncUI(); shownIdx = null;
 }));
 $('lblD').addEventListener('click', () => set('labels', 'd'));
-['click', 'tone', 'countIn', 'loop', 'ladder'].forEach(k => $(k).addEventListener('change', e => set(k, e.target.checked)));
+['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).addEventListener('change', e => set(k, e.target.checked)));
 $('volume').addEventListener('input', e => { S.volume = +e.target.value; eng.setVolume(S.volume); save(); });
 ['ladStep', 'ladEvery', 'ladMax'].forEach(k => $(k).addEventListener('change', e => {
   const v = parseInt(e.target.value, 10); if (v > 0) { S[k] = v; save(); } else syncUI();
