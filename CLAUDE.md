@@ -1,6 +1,6 @@
 # woodShred
 
-Skunkworks guitar practice app for Andy. It turns lesson homework from his in-person teacher into animated, metronome-timed exercises on a full-neck fretboard. Andy is a visual learner: the point is to *see* the next note coming and the shape it belongs to, not just hear a click.
+Skunkworks guitar practice app for Andy. It turns lesson homework from his in-person guitar teacher into animated, metronome-timed exercises on a full-neck fretboard. Andy is a visual learner: the point is to *see* the next note coming and the shape it belongs to, not just hear a click.
 
 ## Run
 
@@ -37,8 +37,8 @@ Event model: `{ notes:[{s,f}], units, root, shape?, label?, chord?, shift? }`. `
 
 Shape data lives in `SHAPE_TABLES` in `theory.js`, one table per shape: `frets` rows written in tab order (`e B G D A E`), a fret window `a..b`, a `source` (shown next to the shape name) and an optional `variant: true`. Variants get their own exercise but stay out of `SHAPE_ORDER` (the default cycle and the "all shapes" run). The tables are converted to `f: {stringNo: [frets]}` for the rest of the code.
 
-- The teacher's fingerings win over standard CAGED. His "position 1" is the D shape played one finger per fret at frets 1-5, no open strings (roots D2, B5). Default cycle: D, C, A, G, E(12). The open E shape is the variant `Eopen`.
-- Name shapes by CAGED root positions, not by fret position or the teacher's position numbers; put his numbering in `source`.
+- The teacher's fingerings win over standard CAGED. The teacher's "position 1" is the D shape played one finger per fret at frets 1-5, no open strings (roots D2, B5). Default cycle: D, C, A, G, E(12). The open E shape is the variant `Eopen`.
+- Name shapes by CAGED root positions, not by fret position or the teacher's position numbers; put that numbering in `source`.
 - Ask Andy before changing fingering data.
 
 ## Page layout
