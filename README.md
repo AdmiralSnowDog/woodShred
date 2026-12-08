@@ -10,7 +10,7 @@ Skunkworks guitar practice app: woodshed slowly, then shred. Exercises play on a
 
 Controls include tempo, 8ths or quarters, count-in, looping, a step mode (advance one note at a time), an optional reference tone, a "speed up" ladder that raises the tempo every few loops, and a neck view: the full 22-fret neck, one that follows the current shape, or a fixed fret range.
 
-Current content: Lesson homework for the week of Dec 8, 2026, playable in any of the 12 major keys (pick one in the header; written in E). E major in five CAGED shapes (up and down, root to root, in 3rds) plus a 3-octave run across the neck through all of them, E triad inversions on G-B-e and D-G-B, and a voice-led E-A-B-E progression.
+Current content: lesson homework for the week of Dec 8, 2026, playable in any of the 12 major keys (pick one in the header; written in E). E major in five CAGED shapes (up and down, root to root, in 3rds) plus a 3-octave run across the neck through all of them, E triad inversions on G-B-e and D-G-B, and a voice-led E-A-B-E progression.
 
 ## Run it
 
