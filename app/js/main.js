@@ -1,19 +1,21 @@
 // UI wiring: settings, transport, keyboard, and the animation loop.
 import { NAMES, KEYS, SHAPES, pc, degree, chordRole, ROLE_LABEL, shapeNotes, checkShapes } from './theory.js';
-import { EXERCISES, PATTERNS } from './exercises.js';
+import { EXERCISES, PATTERNS, checkRoutes } from './exercises.js';
 import { Engine } from './audio.js';
-import { Fretboard, ROLE_COLOR } from './fretboard.js';
+import { Fretboard, ROLE_COLOR, NECK_FRETS } from './fretboard.js';
 import { TabStrip } from './tabstrip.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = { ex: 'scale-D', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
-  loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120 };
+  loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120,
+  view: 'full', rangeFrom: 10, rangeTo: 17 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ft-settings') || '{}') }; } catch (e) {}
 const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)); } catch (e) {} };
 
 // Shape data self-check: edit mistakes in theory.js show up here.
 for (const p of checkShapes()) console.warn('[shapes]', p);
+for (const p of checkRoutes()) console.warn('[routes]', p);
 
 const eng = new Engine(), fb = new Fretboard($('neck')), tab = new TabStrip($('tab'));
 let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = null, loops = 0, stepPos = 0;
@@ -26,7 +28,7 @@ function labelOf(e, n) {
   if (S.labels === 'n') return NAMES[p];
   return isChordEx() ? (ROLE_LABEL[chordRole(p, e.root)] || degree(p, e.root)) : degree(p, KEYS.E);
 }
-const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n) });
+const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n), shift: !!e.shift });
 
 // ---- Build exercise ----
 function build() {
@@ -51,6 +53,34 @@ function backgroundFor(i) {
   return { key: 'all-' + ex.id + S.labels, band: null, notes: [...seen.values()] };
 }
 
+// ---- Neck view ----
+// Which frets the neck should show for event i: null = full neck.
+// Follow: the current shape (or chord block) plus the next two events when they
+// are close, a fret of margin each side, at least 5 frets wide.
+function viewWindow(i) {
+  if (S.view === 'full') return null;
+  if (S.view === 'range') return { a: S.rangeFrom, b: S.rangeTo, shade: true };
+  const e = events[i];
+  let fs;
+  if (e.shape) fs = [SHAPES[e.shape].a, SHAPES[e.shape].b];
+  else {  // triads/progressions: every note of the current chord block (same label)
+    let lo = i, hi = i;
+    while (lo > 0 && !events[lo - 1].shape && events[lo - 1].label === e.label) lo--;
+    while (hi < events.length - 1 && !events[hi + 1].shape && events[hi + 1].label === e.label) hi++;
+    fs = events.slice(lo, hi + 1).flatMap(ev => ev.notes.map(n => n.f));
+  }
+  let a = Math.min(...fs), b = Math.max(...fs);
+  for (const k of [1, 2]) {
+    const nx = events[(i + k) % events.length].notes.map(n => n.f);
+    const na = Math.min(a, ...nx), nb = Math.max(b, ...nx);
+    if (nb - na > 9) break;   // a big jump (e.g. loop back to the start): pan when it happens
+    a = na; b = nb;
+  }
+  a -= 1; b += 1;
+  while (b - a < 4) { a--; b++; }
+  return { a: Math.max(0, a), b: Math.min(NECK_FRETS, b) };
+}
+
 function show(i) {
   if (i === shownIdx) return;
   shownIdx = i;
@@ -66,6 +96,7 @@ function show(i) {
   const ghosts = after.map(k => events[(idx + k) % events.length]).filter(Boolean).map(ev => ev.notes.map(n => decorate(ev, n)));
   fb.setLive(live, i);
   fb.setGhosts(ghosts);
+  fb.setWindow(viewWindow(idx));
   // Now-playing panel
   const shownEv = i < 0 ? events[0] : e;
   const names = shownEv.notes.map(n => NAMES[pc(n.s, n.f)]);
@@ -132,8 +163,10 @@ function readColors() {
 readColors();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
 
-function frame() {
+let lastFrame = 0;
+function frame(ts) {
   requestAnimationFrame(frame);
+  const dt = Math.min(100, ts - (lastFrame || ts)); lastFrame = ts;
   let pos = 0, idx = 0;
   if (running) {
     for (const m of eng.takeMarks()) {
@@ -151,6 +184,7 @@ function frame() {
     pos = stepPos; idx = stepIdx;
   }
   show(idx);
+  fb.tick(dt);
   // beat lights
   const upb = eng.upb, b = Math.floor(pos / upb), beat = ((b % 4) + 4) % 4;
   beatEls.forEach((el, k) => { el.classList.toggle('on', running && k === beat); el.classList.toggle('one', k === 0); });
@@ -175,6 +209,9 @@ function syncUI() {
   press('nv8', S.nv === '8'); press('nv4', S.nv === '4');
   press('lblN', S.labels === 'n'); press('lblD', S.labels === 'd');
   press('modePlay', S.mode === 'play'); press('modeStep', S.mode === 'step');
+  press('viewFull', S.view === 'full'); press('viewFollow', S.view === 'follow'); press('viewRange', S.view === 'range');
+  $('rangeFrom').value = S.rangeFrom; $('rangeTo').value = S.rangeTo;
+  $('rangeWrap').hidden = S.view !== 'range';
   $('play').disabled = S.mode === 'step';
   $('prev').disabled = $('next').disabled = S.mode !== 'step';
 }
@@ -193,6 +230,18 @@ $('faster').addEventListener('click', () => setBpm(S.bpm + 2));
 $('nv8').addEventListener('click', () => set('nv', '8', true));
 $('nv4').addEventListener('click', () => set('nv', '4', true));
 $('lblN').addEventListener('click', () => set('labels', 'n'));
+$('viewFull').addEventListener('click', () => set('view', 'full'));
+$('viewFollow').addEventListener('click', () => set('view', 'follow'));
+$('viewRange').addEventListener('click', () => set('view', 'range'));
+// Range: at least 4 frets, kept on the neck.
+['rangeFrom', 'rangeTo'].forEach(k => $(k).addEventListener('change', () => {
+  let a = parseInt($('rangeFrom').value, 10), b = parseInt($('rangeTo').value, 10);
+  if (isNaN(a) || isNaN(b)) return syncUI();
+  a = Math.max(0, Math.min(NECK_FRETS - 3, a));
+  b = Math.max(0, Math.min(NECK_FRETS, b));
+  if (b - a < 3) { if (k === 'rangeFrom') b = Math.min(NECK_FRETS, a + 3); else a = Math.max(0, b - 3); b = Math.max(b, a + 3); }
+  S.rangeFrom = a; S.rangeTo = b; save(); syncUI(); shownIdx = null;
+}));
 $('lblD').addEventListener('click', () => set('labels', 'd'));
 ['click', 'tone', 'countIn', 'loop', 'ladder'].forEach(k => $(k).addEventListener('change', e => set(k, e.target.checked)));
 $('volume').addEventListener('input', e => { S.volume = +e.target.value; eng.setVolume(S.volume); save(); });
@@ -211,6 +260,7 @@ document.addEventListener('keydown', e => {
 });
 
 fillSelects();
+$('rangeFrom').max = $('rangeTo').max = NECK_FRETS;
 build();
 syncUI();
 requestAnimationFrame(frame);

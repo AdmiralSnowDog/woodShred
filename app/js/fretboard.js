@@ -1,37 +1,90 @@
-// Full-neck SVG fretboard with three layers: shape band, dimmed background notes, live notes.
-const FRETS = 16, L = 70, W = 56, T = 44, G = 30, R = 16;
+// SVG fretboard. Layers, bottom to top: shape band, neck, dimmed background notes,
+// range shade, pinned string names, ghost rings (next 2), live notes.
+// The whole neck is always drawn; the view (Full / Follow / Range) only moves the
+// viewBox, so panning never redraws notes.
+export const NECK_FRETS = 22;           // change to 24 for a 24-fret neck
+const FRETS = NECK_FRETS, L = 70, W = 56, T = 44, G = 30, R = 16;
 const WIDTH = L + FRETS * W + R, HEIGHT = T + 5 * G + 42;
+const PIN = 30;                          // room kept clear for the pinned string names
 export const ROLE_COLOR = { r: 'var(--root)', t: 'var(--third)', f: 'var(--fifth)', o: 'var(--pearl)' };
 const ROLE_TEXT = { r: '#fff', t: '#fff', f: '#2a1c00', o: '#2b1d17' };
 
 const X = f => f === 0 ? L - 28 : L + (f - 0.5) * W;
 const Y = s => T + (s - 1) * G;
+const fretLeft = f => f <= 0 ? 0 : L + (f - 1) * W;   // left edge of fret f's space
+const fretRight = f => L + f * W;
+
+const DOTS = [3, 5, 7, 9, 15, 17, 19, 21].filter(f => f <= FRETS);
+const DOUBLE = [12, 24].filter(f => f <= FRETS);
+const BOLD = new Set([0, ...DOTS, ...DOUBLE]);
 
 export class Fretboard {
   constructor(el) {
     this.el = el;
-    let o = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" class="neck" role="img" aria-label="Guitar neck, frets 0 to 16">`;
+    let o = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" class="neck" role="img" aria-label="Guitar neck, frets 0 to ${FRETS}">`;
     o += `<g class="band"></g>`;
     o += `<rect x="${L}" y="${T - 12}" width="${FRETS * W}" height="${5 * G + 24}" rx="4" fill="var(--wood)"/>`;
-    [3, 5, 7, 9, 15].forEach(f => o += `<circle cx="${X(f)}" cy="${T + 2 * G + G / 2}" r="6.5" fill="#efe6d6" opacity=".55"/>`);
-    [1.5, 3.5].forEach(k => o += `<circle cx="${X(12)}" cy="${T + k * G}" r="6.5" fill="#efe6d6" opacity=".55"/>`);
+    DOTS.forEach(f => o += `<circle cx="${X(f)}" cy="${T + 2 * G + G / 2}" r="6.5" fill="#efe6d6" opacity=".55"/>`);
+    DOUBLE.forEach(f => [1.5, 3.5].forEach(k => o += `<circle cx="${X(f)}" cy="${T + k * G}" r="6.5" fill="#efe6d6" opacity=".55"/>`));
     for (let i = 0; i <= FRETS; i++) {
       const x = L + i * W;
       o += `<line x1="${x}" x2="${x}" y1="${T - 12}" y2="${T + 5 * G + 12}" stroke="${i ? '#b8ae9e' : '#f1e9da'}" stroke-width="${i ? 2.4 : 7}"/>`;
     }
-    ['e', 'B', 'G', 'D', 'A', 'E'].forEach((n, i) => {
-      const s = i + 1;
+    for (let s = 1; s <= 6; s++)
       o += `<line x1="${L - 44}" x2="${L + FRETS * W}" y1="${Y(s)}" y2="${Y(s)}" stroke="#d9d1c1" stroke-width="${0.9 + s * 0.32}"/>`;
-      o += `<text x="10" y="${Y(s) + 4}" font-size="12" fill="currentColor" opacity=".6">${n}</text>`;
-    });
     for (let f = 0; f <= FRETS; f++)
-      o += `<text x="${X(f)}" y="${HEIGHT - 10}" text-anchor="middle" font-size="12.5" fill="currentColor" opacity="${[0,3,5,7,9,12,15].includes(f) ? .9 : .45}">${f}</text>`;
-    o += `<g class="bg"></g><g class="ghost"></g><g class="live"></g></svg>`;
+      o += `<text x="${X(f)}" y="${HEIGHT - 10}" text-anchor="middle" font-size="12.5" fill="currentColor" opacity="${BOLD.has(f) ? .9 : .45}">${f}</text>`;
+    o += `<g class="bg"></g><g class="shade"></g>`;
+    // String names stay on the left edge of the view while the neck pans under them.
+    o += `<g class="pin"><rect x="0" y="${T - 16}" width="${PIN - 4}" height="${5 * G + 32}" fill="var(--panel)" opacity=".92"/>` +
+      ['e', 'B', 'G', 'D', 'A', 'E'].map((n, i) => `<text x="10" y="${Y(i + 1) + 4}" font-size="12" fill="currentColor" opacity=".6">${n}</text>`).join('') + `</g>`;
+    o += `<g class="ghost"></g><g class="live"></g></svg>`;
     el.innerHTML = o;
-    this.band = el.querySelector('.band');
-    this.bg = el.querySelector('.bg');
-    this.ghost = el.querySelector('.ghost');
-    this.live = el.querySelector('.live');
+    this.svg = el.querySelector('svg');
+    for (const k of ['band', 'bg', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
+
+    // View state: current and target viewBox x/width, in SVG units.
+    this.vx = 0; this.vw = WIDTH; this.win = null; this.snapNext = true;
+    this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    this.aspect = 0;
+    new ResizeObserver(() => { const r = this.svg.getBoundingClientRect(); this.aspect = r.height ? r.width / r.height : 0; })
+      .observe(this.svg);
+  }
+
+  // View: null = full neck. Otherwise {a, b, shade}: frets a..b must be visible.
+  // Extra width (when the screen is wider than the window) shows neighbouring frets;
+  // with shade, frets outside a..b are dimmed.
+  setWindow(win, snap = false) {
+    const zoom = !!win;
+    if (zoom !== this.el.classList.contains('zoom')) { this.el.classList.toggle('zoom', zoom); snap = true; }
+    this.win = win;
+    if (snap) this.snapNext = true;
+    this.shade.innerHTML = win && win.shade ?
+      (win.a > 0 ? `<rect x="0" y="0" width="${fretLeft(win.a)}" height="${HEIGHT}" fill="var(--panel)" opacity=".7"/>` : '') +
+      (win.b < FRETS ? `<rect x="${fretRight(win.b)}" y="0" width="${WIDTH - fretRight(win.b)}" height="${HEIGHT}" fill="var(--panel)" opacity=".7"/>` : '')
+      : '';
+  }
+
+  target() {
+    if (!this.win || !this.aspect) return [0, WIDTH];
+    const x1 = this.win.a <= 0 ? 0 : fretLeft(this.win.a) - PIN, x2 = Math.min(WIDTH, fretRight(this.win.b) + 10);
+    const w = Math.min(WIDTH, Math.max(x2 - x1, HEIGHT * this.aspect));
+    const x = Math.max(0, Math.min(WIDTH - w, (x1 + x2) / 2 - w / 2));
+    return [x, w];
+  }
+
+  // Called every animation frame. Glides the viewBox toward the target
+  // (about a quarter second), or jumps there when reduced motion is on.
+  tick(dt) {
+    const [tx, tw] = this.target();
+    const k = this.snapNext || this.reduced.matches ? 1 : 1 - Math.exp(-dt / 80);
+    this.snapNext = false;
+    let vx = this.vx + (tx - this.vx) * k, vw = this.vw + (tw - this.vw) * k;
+    if (Math.abs(tx - vx) < 0.3 && Math.abs(tw - vw) < 0.3) { vx = tx; vw = tw; }
+    if (vx === this.vx && vw === this.vw && this.drawn) return;
+    this.vx = vx; this.vw = vw; this.drawn = true;
+    this.svg.setAttribute('viewBox', `${vx.toFixed(2)} 0 ${vw.toFixed(2)} ${HEIGHT}`);
+    this.pin.setAttribute('transform', `translate(${vx.toFixed(2)} 0)`);
   }
 
   setBand(a, b, text) {
@@ -50,11 +103,11 @@ export class Fretboard {
     ).join('');
   }
 
-  // next: array of arrays of notes (lookahead 1, 2...)
+  // next: array of arrays of notes (lookahead 1, 2...). A note with .shift gets a "shift" tag.
   setGhosts(next) {
     this.ghost.innerHTML = next.map((notes, k) => notes.map(n =>
       `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="${15 - k * 2}" fill="none" stroke="${ROLE_COLOR[n.role]}" stroke-width="${3 - k}" stroke-dasharray="${k ? '3 4' : '0'}" opacity="${0.9 - k * 0.3}"/>` +
-      `<text x="${X(n.f) + 15}" y="${Y(n.s) - 11}" font-size="11" font-weight="700" fill="currentColor" opacity="${0.85 - k * 0.3}">${k + 1}</text>`
+      `<text x="${X(n.f) + 15}" y="${Y(n.s) - 11}" font-size="11" font-weight="700" fill="currentColor" opacity="${0.85 - k * 0.3}">${k + 1}${n.shift ? ' shift' : ''}</text>`
     ).join('')).join('');
   }
 

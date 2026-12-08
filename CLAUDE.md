@@ -22,14 +22,14 @@ No Docker: `cd app && python3 -m http.server 8080` (ES modules don't load from f
 app/index.html        shell + controls (ids are referenced from main.js)
 app/styles.css        theme tokens: --root red, --third blue, --fifth gold, --wood rosewood
 app/js/theory.js      pitch math (strings 1=high e .. 6=low E), shape tables for E major, checkShapes()
-app/js/exercises.js   generators (upDown, rootToRoot, thirds, triad cycles, I-IV-V) + EXERCISES catalog
+app/js/exercises.js   generators (upDown, rootToRoot, thirds, ROUTES across the neck, triad cycles, I-IV-V) + EXERCISES catalog
 app/js/audio.js       Engine: Web Audio lookahead scheduler; ticks of one note-unit drive both click and notes
-app/js/fretboard.js   SVG neck, layers: band (shape window), bg (dimmed), ghost (next 2), live (current)
+app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, bg (dimmed), shade, pin (string names), ghost (next 2), live; view = viewBox pan
 app/js/tabstrip.js    canvas tab strip scrolling past a fixed playhead
-app/js/main.js        settings (localStorage key ft-settings), transport, keyboard, rAF loop
+app/js/main.js        settings (localStorage key ft-settings), transport, keyboard, viewWindow(), rAF loop
 ```
 
-Event model: `{ notes:[{s,f}], units, root, shape?, label?, chord? }`. `units` is in the selected note value (8ths default). `root` is a pitch class (C=0) and sets role colours (root/3rd/5th).
+Event model: `{ notes:[{s,f}], units, root, shape?, label?, chord?, shift? }`. `shift` marks a shape-change note (ghost ring gets a "shift" tag). `units` is in the selected note value (8ths default). `root` is a pitch class (C=0) and sets role colours (root/3rd/5th).
 
 ## Shapes
 
@@ -38,6 +38,14 @@ Shape data lives in `SHAPE_TABLES` in `theory.js`, one table per shape: `frets` 
 - The teacher's fingerings win over standard CAGED. His "position 1" is the D shape played one finger per fret at frets 1-5, no open strings (roots D2, B5). Default cycle: D, C, A, G, E(12). The open E shape is the variant `Eopen`.
 - Name shapes by CAGED root positions, not by fret position or the teacher's position numbers; put his numbering in `source`.
 - Ask Andy before changing fingering data.
+
+## Neck view
+
+Settings `view` (`full` | `follow` | `range`), `rangeFrom`, `rangeTo`. The whole neck is always drawn; views only change the SVG viewBox, so a pan never redraws notes. In Follow/Range the neck has a fixed CSS height (`--neck-h`) and the viewBox width follows the element's aspect, so extra width shows neighbouring frets (Range dims them with the shade layer). `viewWindow(i)` in main.js picks the frets: current shape (or chord block, i.e. consecutive events with the same label) plus the next two events if that stays within 10 frets, one fret of margin, at least 5 frets. `fb.tick(dt)` glides toward it each frame and jumps under prefers-reduced-motion. The glide is visual only; note timing still comes from `eng.position()`.
+
+## Routes
+
+`ROUTES` in exercises.js: `{from, to, shapes, shifts}`. The scale climbs from `from` to `to` (MIDI) through `shapes` in order, moving to the next shape on `shifts[i]` (a string/fret both shapes contain), then comes back down the same way. Notes are looked up in the shape tables; `checkRoutes()` warns (`[routes]`) if a shape no longer has a route note or a shift note isn't shared.
 
 ## Gotchas
 
@@ -52,6 +60,6 @@ Load http://localhost:8080, check the browser console for errors, and play at le
 
 ## Roadmap
 
-1. Feature tweaks (Andy's list).
+1. Feature tweaks (Andy's list): C = note map (Off / Scale notes / All notes, key as a variable); D = a query box ("all the A's", "thirds in E major", "b7") parsed locally with a small fixed grammar, no LLM/API, highlighting on the note-map layer.
 2. Phase 2: listen through an audio interface (iRig HD X) with monophonic pitch detection (e.g. the Pitchy library), hit/miss feedback, and a "wait for the right note" mode. getUserMedia only works on localhost or HTTPS, so test it on the machine you're playing on. Strummed chords (polyphonic detection) are out of scope; check triads arpeggiated.
 3. More keys and new homework as lessons progress (transposing = shift frets by the interval).

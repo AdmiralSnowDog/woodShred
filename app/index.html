@@ -30,6 +30,13 @@
         <i></i><i></i><i></i><i></i>
       </div>
     </div>
+    <div class="viewBar">
+      <span class="viewLbl">View</span>
+      <div class="seg" role="group" aria-label="Neck view">
+        <button id="viewFull" aria-pressed="true">Full neck</button><button id="viewFollow" aria-pressed="false">Follow shape</button><button id="viewRange" aria-pressed="false">Range</button>
+      </div>
+      <span id="rangeWrap" class="rangeWrap" hidden>frets <input id="rangeFrom" type="number" min="0" max="22" aria-label="From fret"> to <input id="rangeTo" type="number" min="0" max="22" aria-label="To fret"></span>
+    </div>
     <div id="neck" class="neckWrap"></div>
     <canvas id="tab" class="tab" aria-label="Scrolling tab"></canvas>
   </section>

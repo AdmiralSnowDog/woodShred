@@ -33,7 +33,14 @@ main{padding:14px max(3vw,14px) 28px;max-width:1500px;margin:0 auto}
 .beats i{width:16px;height:16px;border-radius:50%;background:var(--line);transition:background .06s}
 .beats i.on{background:var(--ink)}.beats i.on.one{background:var(--acc)}
 
-.neckWrap{overflow-x:auto}
+.viewBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:0 6px 8px}
+.viewLbl{font-size:13px;color:var(--mut)}
+.viewBar .seg button{min-height:36px;padding:0 12px;font-size:14px}
+.rangeWrap{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:14px}.rangeWrap[hidden]{display:none}
+.rangeWrap input{width:4em;min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.neckWrap{overflow-x:auto;--neck-h:clamp(220px,30vw,380px)}
+.neckWrap.zoom{overflow:hidden}
+.neckWrap.zoom .neck{min-width:0;height:var(--neck-h)}
 .neck{display:block;width:100%;min-width:760px;height:auto;font-family:Barlow,sans-serif}
 .hit .halo{animation:pulse .35s ease-out}
 @keyframes pulse{from{r:12;opacity:.6}to{r:22;opacity:.25}}
