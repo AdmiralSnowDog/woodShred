@@ -1,16 +1,19 @@
 // UI wiring: settings, transport, keyboard, and the animation loop.
-import { NAMES, KEYS, SHAPES, pc, degree, chordRole, ROLE_LABEL, shapeNotes } from './theory.js';
+import { NAMES, KEYS, SHAPES, pc, degree, chordRole, ROLE_LABEL, shapeNotes, checkShapes } from './theory.js';
 import { EXERCISES, PATTERNS } from './exercises.js';
 import { Engine } from './audio.js';
 import { Fretboard, ROLE_COLOR } from './fretboard.js';
 import { TabStrip } from './tabstrip.js';
 
 const $ = id => document.getElementById(id);
-const DEFAULTS = { ex: 'scale-E', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
+const DEFAULTS = { ex: 'scale-D', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
   loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120 };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ft-settings') || '{}') }; } catch (e) {}
 const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)); } catch (e) {} };
+
+// Shape data self-check: edit mistakes in theory.js show up here.
+for (const p of checkShapes()) console.warn('[shapes]', p);
 
 const eng = new Engine(), fb = new Fretboard($('neck')), tab = new TabStrip($('tab'));
 let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = null, loops = 0, stepPos = 0;
@@ -28,6 +31,7 @@ const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n) });
 // ---- Build exercise ----
 function build() {
   ex = EXERCISES.find(x => x.id === S.ex) || EXERCISES[0];
+  S.ex = ex.id; // a saved id that no longer exists falls back to the first exercise
   events = ex.build(S.pattern);
   eng.unitBeats = S.nv === '4' ? 1 : 0.5;
   eng.load(events);
@@ -72,6 +76,7 @@ function show(i) {
   roleEl.textContent = i < 0 ? '' : r === 'chord' ? 'Chord' :
     (ROLE_NAME[r] || (isChordEx() ? '' : 'Degree ' + degree(pc(shownEv.notes[0].s, shownEv.notes[0].f), KEYS.E)));
   $('nowLabel').textContent = shownEv.label || (shownEv.shape ? SHAPES[shownEv.shape].label : ex.title);
+  $('nowSource').textContent = shownEv.shape ? SHAPES[shownEv.shape].source || '' : '';
   const nx = ghosts[0] ? ghosts[0].map(n => NAMES[pc(n.s, n.f)]).join(' ') : '';
   $('nowNext').textContent = i < 0 ? names.join(' ') : nx;
 }

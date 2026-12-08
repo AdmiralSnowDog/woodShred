@@ -7,7 +7,7 @@ Skunkworks guitar practice app for Andy. It turns lesson homework from his in-pe
 ```bash
 docker compose up -d --build      # http://localhost:8080
 ```
-For fast iteration, uncomment the `volumes:` block in `docker-compose.yml` so `./app` is served live; then a browser refresh shows edits with no rebuild.
+`docker-compose.yml` mounts `./app` into nginx, so a browser refresh shows edits with no rebuild.
 No Docker: `cd app && python3 -m http.server 8080` (ES modules don't load from file://).
 
 ## Stack and rules
@@ -21,7 +21,7 @@ No Docker: `cd app && python3 -m http.server 8080` (ES modules don't load from f
 ```
 app/index.html        shell + controls (ids are referenced from main.js)
 app/styles.css        theme tokens: --root red, --third blue, --fifth gold, --wood rosewood
-app/js/theory.js      pitch math (strings 1=high E .. 6=low E), CAGED shape data for E major
+app/js/theory.js      pitch math (strings 1=high e .. 6=low E), shape tables for E major, checkShapes()
 app/js/exercises.js   generators (upDown, rootToRoot, thirds, triad cycles, I-IV-V) + EXERCISES catalog
 app/js/audio.js       Engine: Web Audio lookahead scheduler; ticks of one note-unit drive both click and notes
 app/js/fretboard.js   SVG neck, layers: band (shape window), bg (dimmed), ghost (next 2), live (current)
@@ -31,9 +31,17 @@ app/js/main.js        settings (localStorage key ft-settings), transport, keyboa
 
 Event model: `{ notes:[{s,f}], units, root, shape?, label?, chord? }`. `units` is in the selected note value (8ths default). `root` is a pitch class (C=0) and sets role colours (root/3rd/5th).
 
+## Shapes
+
+Shape data lives in `SHAPE_TABLES` in `theory.js`, one table per shape: `frets` rows written in tab order (`e B G D A E`), a fret window `a..b`, a `source` (shown next to the shape name) and an optional `variant: true`. Variants get their own exercise but stay out of `SHAPE_ORDER` (the default cycle and the "all shapes" run). The tables are converted to `f: {stringNo: [frets]}` for the rest of the code.
+
+- The teacher's fingerings win over standard CAGED. His "position 1" is the D shape played one finger per fret at frets 1-5, no open strings (roots D2, B5). Default cycle: D, C, A, G, E(12). The open E shape is the variant `Eopen`.
+- Name shapes by CAGED root positions, not by fret position or the teacher's position numbers; put his numbering in `source`.
+- Ask Andy before changing fingering data.
+
 ## Gotchas
 
-- Shape data must have each pitch only once per shape, or sequences play a note twice (the open E, G and E@12 shapes each had a duplicate on the G/B strings that was removed).
+- Shape data must have each pitch only once per shape, or sequences play a note twice. `checkShapes()` runs on load and logs `[shapes]` console warnings for repeats, notes outside the key, skipped scale notes and frets outside the window; a clean console means the tables are sound.
 - Canvas can't parse `light-dark()` CSS values; `main.js` resolves theme colours through a hidden probe element. Re-read colours if the theme changes.
 - Timing must stay on the AudioContext clock (`eng.position()`); don't drive the visuals from setInterval/Date.
 - Browsers need a user gesture before audio starts; Play/Step handle that via `eng.ensure()`.

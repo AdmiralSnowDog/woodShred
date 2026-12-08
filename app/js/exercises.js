@@ -1,7 +1,7 @@
 // Exercises are data: a list of events. Each event = { notes:[{s,f}], units, root, shape, label }.
 // `units` counts in the chosen note value (1 unit = one 8th note by default).
 // To add homework, add an entry to EXERCISES below or write a new generator.
-import { SHAPES, SHAPE_ORDER, shapeNotes, midi, KEYS } from './theory.js';
+import { SHAPES, SHAPE_ORDER, SHAPE_VARIANTS, shapeNotes, midi, KEYS } from './theory.js';
 
 const E = KEYS.E;
 const ev = (notes, units, extra = {}) => ({ notes, units, root: E, ...extra });
@@ -68,6 +68,11 @@ export const EXERCISES = [
   })),
   { id: 'scale-all', group: 'E major scale', title: 'All five shapes, in order', usesPattern: true,
     build: p => SHAPE_ORDER.flatMap(k => scaleEvents(k, p)) },
+  // Optional variants (e.g. the open-string E shape): own exercise, not in the cycle above.
+  ...SHAPE_VARIANTS.map(k => ({
+    id: 'scale-' + k, group: 'E major scale', title: SHAPES[k].label, usesPattern: true,
+    build: p => scaleEvents(k, p)
+  })),
   { id: 'tri-top', group: 'Triads', title: 'E triad cycle on G-B-e', build: () => cycleEvents('top') },
   { id: 'tri-mid', group: 'Triads', title: 'E triad cycle on D-G-B', build: () => cycleEvents('mid') },
   { id: 'prog-low',  group: 'I-IV-V', title: 'E-A-B-E, low zone (fret 4)',  build: () => progEvents('low') },

@@ -24,7 +24,9 @@ main{padding:14px max(3vw,14px) 28px;max-width:1500px;margin:0 auto}
 #nowNote{font:700 clamp(40px,6vw,64px)/1 "Barlow Condensed",sans-serif;min-width:2.2ch}
 .role{font-weight:700;font-size:16px;padding:3px 10px;border-radius:999px;color:#fff;background:var(--mut)}
 .role[data-r=r]{background:var(--root)}.role[data-r=t]{background:var(--third)}.role[data-r=f]{background:var(--fifth);color:#2a1c00}.role:empty{display:none}
+.nowLabelLine{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .nowLabel{font-weight:600;font-size:17px}
+.nowSource{font-size:14px;color:var(--mut)}.nowSource:empty{display:none}
 .nextLine{color:var(--mut)}
 .beats{display:flex;align-items:center;gap:8px}
 .beatTag{font-size:13px;color:var(--mut);min-width:4.5em;text-align:right}
