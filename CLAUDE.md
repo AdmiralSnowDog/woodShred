@@ -27,6 +27,7 @@ app/js/audio.js       Engine: Web Audio lookahead scheduler; ticks of one note-u
 app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, inlays, sidedots, map, bg (shape), query, shade, pin (string names), ghost (next 2), live; view = viewBox pan
 app/js/tabstrip.js    canvas tab strip scrolling past a fixed playhead
 app/js/query.js       "Find on neck" grammar: parseQuery(text, keyRoot), checkQueries() self-test
+app/js/quiz.js        recall quiz: quizSpots, nextQuestion (weighted by weak spots), record/weakness stats, checkQuiz()
 app/js/main.js        settings (localStorage key ft-settings), transport, keyboard, viewWindow(), rAF loop
 ```
 
@@ -55,6 +56,10 @@ Note names are sharps only (`NAMES`): fine for E; flat keys will need per-key sp
 ## Find on neck (query box)
 
 `query.js` is a small fixed grammar, no LLM/API. Order: spelled accidentals are normalised ("c sharp" -> c#, "flat 7" -> b7), string and fret limits are cut out, then a chord ("A chord", "chord tones of A"), naturals ("naturals", "natural notes", "whole notes"), a key ("in A major", "E major scale", "key of A"), and the remaining words must all be note names, degree words (`DEGREE_WORDS`) or `FILLER`; any other word makes it an error with examples, so it never guesses. "e string" = high e, "E string" = low E; a lone lowercase "a" is an article unless it's the whole query or "a's". "Thirds" means the 3rd degree (G# in E), not the interval pattern. Add phrasings in the tables and add a case to `CASES`; `checkQueries()` runs on load and logs `[query]` warnings. The query isn't saved between visits.
+
+## Quiz mode
+
+`S.mode` is `play` | `step` | `quiz`; switch with `setMode()` (it enters/exits the quiz). In Quiz mode the exercise pauses and the neck is cleared; `frame()` only ticks the view. Question types: `name` (a fret is marked "?", answer with a note button or letter key, or a degree in Degrees mode) and `find` ("Find every C on the A string", click the frets via `fb.fretAt()`). Settings: `quizType`, `quizNotes` (`nat` | `all` | `key`), `quizString` (0 = all), `quizHeat` (weak-spot map). Scope: Range view = those frets, otherwise the whole neck. Stats live in localStorage `ft-quiz` per spot and kind (`n:s:f` names, `d:s:f` degrees); `nextQuestion()` weights spots by `weakness()` (miss rate plus slowness; never-asked spots get a middling weight). Answer times use `performance.now()`: there's no musical timing in the quiz, so the audio-clock rule doesn't apply. `checkQuiz()` runs on load.
 
 ## Routes
 

@@ -11,6 +11,7 @@ h1{font:700 28px/1 "Barlow Condensed",Barlow,sans-serif;margin:0}
 button,select,input{font:inherit;color:inherit}
 button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--panel);border-radius:10px;cursor:pointer;font-weight:600}
 button:hover{border-color:var(--mut)}
+button:disabled{opacity:.4;cursor:default}button:disabled:hover{border-color:var(--line)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--fifth);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
@@ -41,6 +42,16 @@ main{padding:14px max(3vw,14px) 28px;max-width:1500px;margin:0 auto}
 .viewBar .seg button{min-height:36px;padding:0 12px;font-size:14px}
 .rangeWrap{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:14px}.rangeWrap[hidden]{display:none}
 .rangeWrap input{width:4em;min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.quizBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:0 6px 8px}
+.quizBar .seg button{min-height:36px;padding:0 10px;font-size:14px}
+.quizBar[hidden],.quizAnswers[hidden],.qButtons[hidden]{display:none}
+.mini{min-height:32px;padding:0 10px;font-size:13px;font-weight:500}
+.quizAnswers{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.qButtons{display:grid;grid-template-columns:repeat(12,minmax(40px,1fr));gap:6px;flex:1 1 520px}
+.qButtons button{padding:0;min-height:44px;font-size:16px}
+.stage.quiz .tab,.stage.quiz .findBar,.stage.quiz .nextLine,.stage.quiz .beats i{display:none}
+.neckWrap.picking .neck{cursor:crosshair}
+@media(max-width:700px){.qButtons{grid-template-columns:repeat(6,1fr)}}
 .findBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 6px 8px}
 .findBar input{flex:1 1 240px;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
 .findBar>button{min-height:36px;padding:0 12px;font-size:14px}

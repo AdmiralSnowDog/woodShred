@@ -80,6 +80,21 @@
       <label class="chk mk"><input type="checkbox" id="sideDots">Side dots</label>
       <label class="chk mk"><input type="checkbox" id="inlays">Inlays</label>
     </div>
+    <div id="quizBar" class="quizBar" hidden>
+      <div class="seg" role="group" aria-label="Quiz type">
+        <button id="qtName" aria-pressed="true">Name the note</button><button id="qtFind" aria-pressed="false">Find the note</button>
+      </div>
+      <span class="viewLbl">Notes</span>
+      <div class="seg" role="group" aria-label="Quiz notes">
+        <button data-qn="nat">Naturals</button><button data-qn="all">All 12</button><button data-qn="key">In key</button>
+      </div>
+      <span class="viewLbl">String</span>
+      <div class="seg" role="group" aria-label="Quiz string">
+        <button data-qs="0">All</button><button data-qs="1">e</button><button data-qs="2">B</button><button data-qs="3">G</button><button data-qs="4">D</button><button data-qs="5">A</button><button data-qs="6">E</button>
+      </div>
+      <label class="chk mk"><input type="checkbox" id="quizHeat">Weak spots</label>
+      <button id="quizReset" class="mini">Reset stats</button>
+    </div>
     <div class="findBar">
       <label class="viewLbl" for="find">Find on neck</label>
       <input id="find" type="text" placeholder="e.g. all the A's · thirds · b7 · naturals on the A string" autocomplete="off" spellcheck="false">
@@ -90,6 +105,10 @@
       <div id="findOut" class="findOut" aria-live="polite"></div>
     </div>
     <div id="neck" class="neckWrap"></div>
+    <div id="quizAnswers" class="quizAnswers" hidden>
+      <div id="qButtons" class="qButtons" role="group" aria-label="Answers"></div>
+      <button id="qShow">Show answer</button><button id="qNext">Next</button>
+    </div>
     <canvas id="tab" class="tab" aria-label="Scrolling tab"></canvas>
   </section>
 
@@ -97,7 +116,7 @@
     <div class="group main">
       <button id="play" class="big" aria-pressed="false">Play</button>
       <div class="seg" role="group" aria-label="Mode">
-        <button id="modePlay" aria-pressed="true">Timed</button><button id="modeStep" aria-pressed="false">Step</button>
+        <button id="modePlay" aria-pressed="true">Timed</button><button id="modeStep" aria-pressed="false">Step</button><button id="modeQuiz" aria-pressed="false">Quiz</button>
       </div>
       <button id="prev" class="sm" title="Previous note (←)" aria-label="Previous note">◀</button>
       <button id="next" class="sm" title="Next note (→ or Space)" aria-label="Next note">▶</button>
@@ -130,7 +149,7 @@
     </div>
   </section>
 
-  <p class="keys">Keys: <kbd>Space</kbd> play / stop (in Step mode: next note) · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>↑</kbd> <kbd>↓</kbd> tempo</p>
+  <p class="keys">Keys: <kbd>Space</kbd> play / stop (in Step mode: next note) · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>↑</kbd> <kbd>↓</kbd> tempo · Quiz: type the note (<kbd>G</kbd> <kbd>#</kbd>) or degree (<kbd>b</kbd> <kbd>3</kbd>), <kbd>Space</kbd> next</p>
 </main>
 
 <script type="module" src="js/main.js"></script>

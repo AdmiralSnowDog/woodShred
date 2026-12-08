@@ -1,6 +1,6 @@
 // SVG fretboard. Layers, bottom to top: shape band, neck, note map, background
-// (shape) notes, query highlights, range shade, pinned string names, ghost rings
-// (next 2), live notes.
+// (shape) notes, query highlights, quiz marks, range shade, pinned string names,
+// ghost rings (next 2), live notes.
 // Visibility ranking, most to least: live > ghosts > query highlights > shape notes >
 // map key notes > map notes outside the key. Keep it that way when restyling.
 // The whole neck is always drawn; the view (Full / Follow / Range) only moves the
@@ -46,14 +46,14 @@ export class Fretboard {
       o += `<line x1="${L - 44}" x2="${L + FRETS * W}" y1="${Y(s)}" y2="${Y(s)}" stroke="#d9d1c1" stroke-width="${0.9 + s * 0.32}"/>`;
     for (let f = 0; f <= FRETS; f++)
       o += `<text x="${X(f)}" y="${HEIGHT - 10}" text-anchor="middle" font-size="12.5" fill="currentColor" opacity="${BOLD.has(f) ? .9 : .45}">${f}</text>`;
-    o += `<g class="map"></g><g class="bg"></g><g class="query"></g><g class="shade"></g>`;
+    o += `<g class="map"></g><g class="bg"></g><g class="query"></g><g class="quiz"></g><g class="shade"></g>`;
     // String names stay on the left edge of the view while the neck pans under them.
     o += `<g class="pin"><rect x="0" y="${T - 16}" width="${PIN - 4}" height="${5 * G + 32}" fill="var(--panel)" opacity=".92"/>` +
       ['e', 'B', 'G', 'D', 'A', 'E'].map((n, i) => `<text x="10" y="${Y(i + 1) + 4}" font-size="12" fill="currentColor" opacity=".6">${n}</text>`).join('') + `</g>`;
     o += `<g class="ghost"></g><g class="live"></g></svg>`;
     el.innerHTML = o;
     this.svg = el.querySelector('svg');
-    for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'query', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
+    for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'query', 'quiz', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
 
     // View state: current and target viewBox x/width, in SVG units.
     this.vx = 0; this.vw = WIDTH; this.win = null; this.snapNext = true;
@@ -143,6 +143,39 @@ export class Fretboard {
       `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="10" fill="${ROLE_COLOR[n.role]}"/>` +
       `<text x="${X(n.f)}" y="${Y(n.s) + 3.8}" text-anchor="middle" font-size="${n.label.length > 1 ? 9 : 10.5}" font-weight="700" fill="${ROLE_TEXT[n.role]}">${n.label}</text>`
     ).join('');
+  }
+
+  // Which string/fret is under a click (client coordinates), or null if none.
+  fretAt(cx, cy) {
+    const m = this.svg.getScreenCTM();
+    if (!m) return null;
+    const p = new DOMPoint(cx, cy).matrixTransform(m.inverse());
+    const s = Math.round((p.y - T) / G) + 1;
+    if (s < 1 || s > 6 || Math.abs(p.y - Y(s)) > G * 0.6) return null;
+    if (p.x < L) return p.x > L - 50 ? { s, f: 0 } : null;
+    const f = Math.floor((p.x - L) / W) + 1;
+    return f <= FRETS ? { s, f } : null;
+  }
+
+  // Quiz marks: [{s,f,state,label,color}]. state: ask (white dashed ring + "?"),
+  // right (green), wrong (red), missed (gold dashed ring), heat (small weak-spot dot;
+  // color, or a faint ring when never asked). lane = string number to tint, or null.
+  setQuiz(marks, lane = null) {
+    const GREEN = '#3a9a5b';
+    let o = lane ? `<rect x="${L - 44}" y="${Y(lane) - G / 2 + 2}" width="${FRETS * W + 44}" height="${G - 4}" rx="6" fill="var(--fifth)" opacity=".16"/>` : '';
+    o += marks.map(m => {
+      const x = X(m.f), y = Y(m.s);
+      if (m.state === 'heat') return m.color
+        ? `<circle cx="${x}" cy="${y}" r="7" fill="${m.color}" opacity=".85"/>`
+        : `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="#efe6d6" stroke-opacity=".3"/>`;
+      if (m.state === 'ask') return `<g class="hit"><circle cx="${x}" cy="${y}" r="16" fill="var(--wood)" stroke="#fff" stroke-width="2.5" stroke-dasharray="4 3"/>` +
+        `<text x="${x}" y="${y + 5}" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">?</text></g>`;
+      const fill = m.state === 'right' ? GREEN : m.state === 'wrong' ? 'var(--root)' : 'none';
+      const ring = m.state === 'missed' ? `stroke="var(--fifth)" stroke-width="3" stroke-dasharray="4 3"` : `stroke="#fff" stroke-width="2"`;
+      return `<circle cx="${x}" cy="${y}" r="14" fill="${fill}" ${ring}/>` +
+        `<text x="${x}" y="${y + 4.5}" text-anchor="middle" font-size="${m.label.length > 1 ? 11.5 : 13}" font-weight="700" fill="${m.state === 'missed' ? 'var(--fifth)' : '#fff'}">${m.label}</text>`;
+    }).join('');
+    this.quiz.innerHTML = o;
   }
 
   // next: array of arrays of notes (lookahead 1, 2...). A note with .shift gets a "shift" tag.

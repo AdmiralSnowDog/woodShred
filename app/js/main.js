@@ -5,11 +5,13 @@ import { Engine } from './audio.js';
 import { Fretboard, ROLE_COLOR, NECK_FRETS } from './fretboard.js';
 import { TabStrip } from './tabstrip.js';
 import { parseQuery, checkQueries } from './query.js';
+import { quizSpots, nextQuestion, record, weakness, loadStats, saveStats, noteFromText, checkQuiz, DEGREE_ANSWERS } from './quiz.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = { ex: 'scale-D', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
   loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120,
-  view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', noteMap: 'off', inlays: true, sideDots: true };
+  view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', noteMap: 'off', inlays: true, sideDots: true,
+  quizType: 'name', quizNotes: 'nat', quizString: 0, quizHeat: false };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ft-settings') || '{}') }; } catch (e) {}
 const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)); } catch (e) {} };
@@ -18,6 +20,7 @@ const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)
 for (const p of checkShapes()) console.warn('[shapes]', p);
 for (const p of checkRoutes()) console.warn('[routes]', p);
 for (const p of checkQueries()) console.warn('[query]', p);
+for (const p of checkQuiz()) console.warn('[quiz]', p);
 
 const eng = new Engine(), fb = new Fretboard($('neck')), tab = new TabStrip($('tab'));
 let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = null, shownMap = null, loops = 0, stepPos = 0;
@@ -215,10 +218,162 @@ function readColors() {
 readColors();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
 
+// ---- Quiz ----
+// Third mode next to Timed/Step. The exercise pauses and the neck is cleared (no shape,
+// ghosts or note map, which would give answers away). Scope: View Range = those frets,
+// otherwise the whole neck; String = all or one. Answer timing uses performance.now():
+// there's no musical timing in the quiz, so it doesn't need the audio clock.
+let quizStats = loadStats(), q = null, qStart = 0, qLast = 0, qLock = false, qTimer = 0, pending = null, pendingTimer = 0;
+const session = { right: 0, total: 0, streak: 0, best: 0, ms: 0 };
+const STR_NAME = ['', 'high e', 'B', 'G', 'D', 'A', 'low E'];
+const quizKind = () => S.labels === 'n' ? 'n' : 'd';
+const quizScope = () => S.view === 'range' ? [S.rangeFrom, S.rangeTo] : [0, NECK_FRETS];
+const askLabel = p => S.labels === 'n' ? NAMES[p] : keyDegree(p, keyRoot());
+const heatColor = w => w < 0.2 ? '#3a9a5b' : w < 0.45 ? '#9bb04a' : w < 0.7 ? '#e0a526' : '#d9412b';
+
+function enterQuiz() {
+  fb.setBand(null); fb.setBackground([]); fb.setGhosts([]); fb.setLive([]); fb.setMap([]); fb.setQuery([]);
+  newQuestion();
+}
+function exitQuiz() {
+  clearTimeout(qTimer); clearTimeout(pendingTimer); q = null; pending = null;
+  fb.setQuiz([]); $('neck').classList.remove('picking');
+  shownIdx = null; shownBg = null; shownMap = null;
+  renderQuery();
+}
+function newQuestion() {
+  clearTimeout(qTimer); clearTimeout(pendingTimer); qLock = false; pending = null;
+  const [fmin, fmax] = quizScope();
+  const pool = quizSpots({ string: S.quizString, fmin, fmax, notes: S.quizNotes, key: keyRoot() });
+  q = nextQuestion({ type: S.quizType, pool, stats: quizStats, kind: quizKind(), last: q && q.key });
+  qStart = qLast = performance.now();
+  drawQuiz();
+}
+function quizWindow() {
+  if (S.view === 'range') return { a: S.rangeFrom, b: S.rangeTo, shade: true };
+  if (S.view === 'follow' && q && q.type === 'name') return { a: Math.max(0, q.f - 3), b: Math.min(NECK_FRETS, q.f + 3) };
+  return null;
+}
+function score(ok, ms) {
+  session.total++; session.ms += ms;
+  if (ok) { session.right++; session.streak++; session.best = Math.max(session.best, session.streak); } else session.streak = 0;
+}
+function drawQuiz() {
+  const marks = [];
+  if (S.quizHeat) {
+    const [fmin, fmax] = quizScope();
+    for (let s = 1; s <= 6; s++) for (let f = fmin; f <= fmax; f++) {
+      if (q && q.type === 'name' && q.s === s && q.f === f) continue;
+      const w = weakness(quizStats, quizKind(), s, f);
+      marks.push({ s, f, state: 'heat', color: w == null ? null : heatColor(w) });
+    }
+  }
+  let big = '?', prompt = '', hint = '';
+  if (!q) { big = '–'; prompt = 'No notes in this range'; hint = 'Widen the Range, pick another string, or change Notes.'; }
+  else if (q.type === 'name') {
+    marks.push(q.result ? { s: q.s, f: q.f, state: q.result, label: askLabel(q.p) } : { s: q.s, f: q.f, state: 'ask' });
+    prompt = S.labels === 'n' ? 'What note is this?' : `What degree of ${NAMES[keyRoot()]} major is this?`;
+    if (q.result === 'right') { big = askLabel(q.p); hint = `Right · ${(q.ms / 1000).toFixed(1)} s`; }
+    else if (q.result === 'wrong') { big = askLabel(q.p); hint = `It's ${askLabel(q.p)}, you said ${q.said}. Space for the next one.`; }
+    else if (pending) { big = pending.text + '…'; hint = 'Add # or b, or wait'; }
+    else hint = S.labels === 'n' ? 'Type the letter (then # or b) or click a button' : 'Type the degree (b3, #4, 5…) or click a button';
+  } else {
+    q.targets.forEach(t => {
+      if (q.found.has(t.s + ':' + t.f)) marks.push({ ...t, state: 'right', label: askLabel(q.p) });
+      else if (q.done) marks.push({ ...t, state: 'missed', label: askLabel(q.p) });
+    });
+    q.wrong.forEach(w => marks.push({ ...w, state: 'wrong', label: askLabel(pc(w.s, w.f)) }));
+    big = askLabel(q.p);
+    prompt = `Find every ${askLabel(q.p)} on the ${STR_NAME[q.s]} string`;
+    hint = q.done ? (q.revealed ? `Here they are: ${q.targets.length}. Space for the next one.` : q.wrong.length ? `All found, ${q.wrong.length} wrong click${q.wrong.length > 1 ? 's' : ''}.` : 'All found!')
+      : `${q.found.size} of ${q.targets.length} found · click the frets` + (S.view === 'full' ? ' (Range or Follow view gives bigger targets)' : '');
+  }
+  fb.setQuiz(marks, q && q.type === 'find' ? q.s : null);
+  fb.setWindow(quizWindow());
+  $('neck').classList.toggle('picking', !!q && q.type === 'find' && !q.done);
+  $('nowNote').textContent = big;
+  $('nowRole').textContent = '';
+  $('nowLabel').textContent = prompt;
+  $('nowSource').textContent = hint;
+  const acc = session.total ? Math.round(100 * session.right / session.total) + '%' : '–';
+  $('beatTag').textContent = `Streak ${session.streak} (best ${session.best}) · ${session.right}/${session.total} · ${acc}` +
+    (session.total ? ` · ${(session.ms / session.total / 1000).toFixed(1)} s` : '');
+  $('qShow').hidden = !q || q.type !== 'find';
+  $('qShow').disabled = !q || q.type !== 'find' || !!q.done;
+  $('qButtons').hidden = !q || q.type !== 'name';
+}
+// Name the note: val is a pitch class (Note names) or semitones above the key (Degrees).
+function answerName(val, at = performance.now()) {
+  if (!q || q.type !== 'name' || qLock) return;
+  clearTimeout(pendingTimer); pending = null;
+  const ms = at - qStart;
+  const want = S.labels === 'n' ? q.p : (q.p - keyRoot() + 12) % 12;
+  const ok = val === want;
+  record(quizStats, quizKind(), q.s, q.f, ok, ms); saveStats(quizStats);
+  score(ok, ms);
+  Object.assign(q, { result: ok ? 'right' : 'wrong', ms, said: S.labels === 'n' ? NAMES[val] : DEGREE_ANSWERS[val] });
+  qLock = true; drawQuiz();
+  if (ok) qTimer = setTimeout(newQuestion, 900);
+}
+function finishFind(revealed) {
+  q.done = true; q.revealed = revealed; qLock = true;
+  q.targets.forEach(t => { if (!q.found.has(t.s + ':' + t.f)) record(quizStats, quizKind(), t.s, t.f, false, 8000); });
+  saveStats(quizStats);
+  const ok = !revealed && !q.wrong.length;
+  score(ok, performance.now() - qStart);
+  drawQuiz();
+  if (ok) qTimer = setTimeout(newQuestion, 1200);
+}
+function quizClick(e) {
+  if (S.mode !== 'quiz' || !q || q.type !== 'find' || qLock) return;
+  const hit = fb.fretAt(e.clientX, e.clientY);
+  if (!hit) return;
+  const k = hit.s + ':' + hit.f, now = performance.now();
+  if (q.found.has(k) || q.wrong.some(w => w.s === hit.s && w.f === hit.f)) return;
+  if (q.targets.some(t => t.s === hit.s && t.f === hit.f)) { q.found.add(k); record(quizStats, quizKind(), hit.s, hit.f, true, now - qLast); qLast = now; }
+  else { q.wrong.push(hit); record(quizStats, quizKind(), hit.s, hit.f, false, now - qLast); }
+  saveStats(quizStats);
+  if (q.found.size === q.targets.length) finishFind(false); else drawQuiz();
+}
+function submitPending() {
+  if (!pending) return;
+  const v = noteFromText(pending.text), at = pending.at; pending = null; clearTimeout(pendingTimer);
+  if (v != null) answerName(v, at); else drawQuiz();
+}
+// Keys in Quiz mode. Returns true if handled.
+function quizKey(e) {
+  const k = e.key;
+  if (k === ' ' || k === 'Enter') { e.preventDefault(); if (pending) submitPending(); else if (qLock || !q) newQuestion(); return true; }
+  if (!q || q.type !== 'name' || qLock) return false;
+  if (S.labels === 'n') {
+    if (pending && (k === '#' || (k === 'b' && pending.text.length === 1))) { pending.text += k; submitPending(); return true; }
+    if (/^[a-g]$/i.test(k)) {
+      clearTimeout(pendingTimer);
+      pending = { text: k.toUpperCase(), at: performance.now() };   // time the keypress, not the wait
+      pendingTimer = setTimeout(submitPending, 700);
+      drawQuiz(); return true;
+    }
+  } else {
+    if (k === 'b' || k === '#') { pending = { mod: k, text: k }; drawQuiz(); return true; }
+    if (/^[1-7]$/.test(k)) {
+      const label = (pending && pending.mod ? pending.mod : '') + k; pending = null;
+      const v = DEGREE_ANSWERS.indexOf(label);
+      if (v >= 0) answerName(v); else { $('nowSource').textContent = `There's no ${label} here: use b2 b3 #4 b6 b7`; }
+      return true;
+    }
+  }
+  return false;
+}
+function fillAnswers() {
+  const labels = S.labels === 'n' ? NAMES : DEGREE_ANSWERS;
+  $('qButtons').innerHTML = labels.map((l, i) => `<button data-v="${i}">${l}</button>`).join('');
+}
+
 let lastFrame = 0;
 function frame(ts) {
   requestAnimationFrame(frame);
   const dt = Math.min(100, ts - (lastFrame || ts)); lastFrame = ts;
+  if (S.mode === 'quiz') { fb.tick(dt); return; }
   let pos = 0, idx = 0;
   if (running) {
     for (const m of eng.takeMarks()) {
@@ -256,27 +411,61 @@ function syncUI() {
   setBpm(S.bpm);
   ['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).checked = S[k]);
   fb.setMarkers(S.inlays, S.sideDots);
-  if (query && !query.error) renderQuery();   // labels follow Note names / Degrees
+  if (query && !query.error && S.mode !== 'quiz') renderQuery();   // labels follow Note names / Degrees
   $('volume').value = S.volume;
   $('ladStep').value = S.ladStep; $('ladEvery').value = S.ladEvery; $('ladMax').value = S.ladMax;
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
   press('nv8', S.nv === '8'); press('nv4', S.nv === '4');
   press('lblN', S.labels === 'n'); press('lblD', S.labels === 'd');
-  press('modePlay', S.mode === 'play'); press('modeStep', S.mode === 'step');
+  press('modePlay', S.mode === 'play'); press('modeStep', S.mode === 'step'); press('modeQuiz', S.mode === 'quiz');
+  const quiz = S.mode === 'quiz';
+  document.querySelector('.stage').classList.toggle('quiz', quiz);
+  $('quizBar').hidden = $('quizAnswers').hidden = !quiz;
+  press('qtName', S.quizType === 'name'); press('qtFind', S.quizType === 'find');
+  document.querySelectorAll('[data-qn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.qn === S.quizNotes)));
+  document.querySelectorAll('[data-qs]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.qs === S.quizString)));
+  $('quizHeat').checked = S.quizHeat;
+  fillAnswers();
   press('viewFull', S.view === 'full'); press('viewFollow', S.view === 'follow'); press('viewRange', S.view === 'range');
   $('rangeFrom').value = S.rangeFrom; $('rangeTo').value = S.rangeTo;
   $('rangeWrap').hidden = S.view !== 'range';
   press('mapOff', S.noteMap === 'off'); press('mapScale', S.noteMap === 'scale'); press('mapAll', S.noteMap === 'all');
-  $('play').disabled = S.mode === 'step';
+  $('play').disabled = S.mode !== 'play';
   $('prev').disabled = $('next').disabled = S.mode !== 'step';
 }
-const set = (k, v, rebuild) => { S[k] = v; save(); syncUI(); if (rebuild) restartIfRunning(); else applyEngine(); shownIdx = null; shownBg = null; shownMap = null; };
+const set = (k, v, rebuild) => {
+  S[k] = v; save(); syncUI(); if (rebuild) restartIfRunning(); else applyEngine(); shownIdx = null; shownBg = null; shownMap = null;
+  if (S.mode === 'quiz' && k !== 'mode') ['inlays', 'sideDots', 'quizHeat'].includes(k) ? drawQuiz() : newQuestion();
+};
+function setMode(m) {
+  if (m === S.mode) return;
+  const wasQuiz = S.mode === 'quiz';
+  if (running) stop();
+  set('mode', m);
+  if (m === 'quiz') enterQuiz();
+  else if (wasQuiz) exitQuiz();
+  if (m === 'step') stepPos = events[stepIdx].start;
+}
 
 $('exercise').addEventListener('change', e => set('ex', e.target.value, true));
 $('pattern').addEventListener('change', e => set('pattern', e.target.value, true));
 $('play').addEventListener('click', () => running ? stop() : start());
-$('modePlay').addEventListener('click', () => { set('mode', 'play'); });
-$('modeStep').addEventListener('click', () => { stop(); set('mode', 'step'); stepPos = events[stepIdx].start; });
+$('modePlay').addEventListener('click', () => setMode('play'));
+$('modeStep').addEventListener('click', () => setMode('step'));
+$('modeQuiz').addEventListener('click', () => setMode('quiz'));
+$('qtName').addEventListener('click', () => set('quizType', 'name'));
+$('qtFind').addEventListener('click', () => set('quizType', 'find'));
+document.querySelectorAll('[data-qn]').forEach(b => b.addEventListener('click', () => set('quizNotes', b.dataset.qn)));
+document.querySelectorAll('[data-qs]').forEach(b => b.addEventListener('click', () => set('quizString', +b.dataset.qs)));
+$('quizHeat').addEventListener('change', e => set('quizHeat', e.target.checked));
+$('quizReset').addEventListener('click', () => {
+  if (!confirm('Reset all quiz stats? Your weak-spot history will be cleared.')) return;
+  quizStats = {}; saveStats(quizStats); Object.assign(session, { right: 0, total: 0, streak: 0, best: 0, ms: 0 }); drawQuiz();
+});
+$('qButtons').addEventListener('click', e => { const b = e.target.closest('button'); if (b) answerName(+b.dataset.v); });
+$('qShow').addEventListener('click', () => { if (q && q.type === 'find' && !q.done) finishFind(true); });
+$('qNext').addEventListener('click', () => newQuestion());
+fb.svg.addEventListener('click', quizClick);
 $('prev').addEventListener('click', () => step(-1));
 $('next').addEventListener('click', () => step(1));
 $('bpm').addEventListener('input', e => setBpm(+e.target.value));
@@ -299,6 +488,7 @@ $('mapAll').addEventListener('click', () => set('noteMap', 'all'));
   b = Math.max(0, Math.min(NECK_FRETS, b));
   if (b - a < 3) { if (k === 'rangeFrom') b = Math.min(NECK_FRETS, a + 3); else a = Math.max(0, b - 3); b = Math.max(b, a + 3); }
   S.rangeFrom = a; S.rangeTo = b; save(); syncUI(); shownIdx = null;
+  if (S.mode === 'quiz') newQuestion();
 }));
 $('lblD').addEventListener('click', () => set('labels', 'd'));
 ['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).addEventListener('change', e => set(k, e.target.checked)));
@@ -310,6 +500,7 @@ $('volume').addEventListener('input', e => { S.volume = +e.target.value; eng.set
 document.addEventListener('keydown', e => {
   const t = e.target, tag = t.tagName;
   if (tag === 'SELECT' || (tag === 'INPUT' && t.type !== 'checkbox' && t.type !== 'range')) return;
+  if (S.mode === 'quiz') { quizKey(e); return; }
   if (e.key === ' ') { e.preventDefault(); S.mode === 'step' ? step(1) : (running ? stop() : start()); }
   else if (e.key === 'ArrowRight' && tag !== 'INPUT') { e.preventDefault(); step(1); }
   else if (e.key === 'ArrowLeft' && tag !== 'INPUT') { e.preventDefault(); step(-1); }
@@ -329,4 +520,5 @@ fillSelects();
 $('rangeFrom').max = $('rangeTo').max = NECK_FRETS;
 build();
 syncUI();
+if (S.mode === 'quiz') enterQuiz();
 requestAnimationFrame(frame);
