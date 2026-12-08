@@ -1,9 +1,5 @@
-# Fretboard Trainer
+# woodShred
 
-A visual practice app for guitar lessons. Exercises play on a full-neck fretboard in time with a metronome:
-
-- the current note lights up, and the next two show as ghost rings
-- the current scale shape stays visible, dimmed, in the background
 - a tab strip scrolls past a playhead under the neck
 
 Controls include tempo, 8ths or quarters, count-in, looping, a step mode (advance one note at a time), an optional reference tone, and a "speed up" ladder that raises the tempo every few loops.

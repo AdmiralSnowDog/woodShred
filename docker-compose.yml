@@ -1,8 +1,8 @@
 services:
-  fretboard:
+  woodshred:
     build: .
-    image: fretboard-trainer
-    container_name: fretboard-trainer
+    image: woodshred
+    container_name: woodshred
     ports:
       - "8080:80"
     restart: unless-stopped
