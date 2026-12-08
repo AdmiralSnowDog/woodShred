@@ -77,7 +77,7 @@
 <main>
   <section class="stage">
     <div class="now">
-      <div class="nowMain"><span id="nowNote">E</span><span id="nowRole" class="role"></span></div>
+      <div class="nowMain"><span id="nowNote">E</span><span id="nowRole" class="role"></span><span id="heard" class="heard" hidden></span></div>
       <div class="nowSide">
         <div class="nowLabelLine"><span id="nowLabel" class="nowLabel"></span><span id="nowSource" class="nowSource"></span></div>
         <div class="nextLine">Next: <b id="nowNext"></b></div>
@@ -106,6 +106,19 @@
       </div>
       <span class="toolsEnd">
         <button id="findToggle" class="findToggle" aria-expanded="false" aria-controls="findBar">Find</button>
+        <span class="listenGroup">
+          <button id="listen" class="listenBtn" aria-pressed="false" title="Listen to your guitar"><i class="lvl" aria-hidden="true"></i>Listen</button>
+          <details class="pop listenOpts">
+            <summary aria-label="Listening options" title="Listening options"></summary>
+            <div class="popBody">
+              <p class="popHead">Listening</p>
+              <label class="row">Input <select id="inDevice"><option value="">Default input</option></select></label>
+              <label class="row">Sensitivity <input id="sens" type="range" min="0" max="1" step="0.05"></label>
+              <label class="chk"><input type="checkbox" id="anyOct">Any octave counts</label>
+              <p id="listenMsg" class="popNote">Plug in your interface, then press Listen. Step mode waits for each note; Timed mode marks hits and misses on the tab.</p>
+            </div>
+          </details>
+        </span>
         <details class="pop dots">
           <summary>Dots</summary>
           <div class="popBody">

@@ -16,7 +16,8 @@ export class TabStrip {
     this.g.setTransform(d, 0, 0, d, 0, 0);
   }
   // events with .start/.units; pos = current position in units; loopTicks for wrap copies
-  draw({ events, pos, loopTicks, upb, roleOf, colors, ink, muted, line, current }) {
+  // marks (listening, Timed mode): Map 'iter:index' -> 'hit' | 'miss'; iter = current loop.
+  draw({ events, pos, loopTicks, upb, roleOf, colors, ink, muted, line, current, marks = null, iter = 0 }) {
     const g = this.g, w = this.w, h = this.h;
     if (!w) return;
     const top = 16, gap = (h - 32) / 5, px = Math.max(34, Math.min(46, w / 22)), head = Math.round(w * 0.28);
@@ -46,6 +47,7 @@ export class TabStrip {
         const xs = x(e.start + shift);
         if (xs < 20 || xs > w + 30) return;
         const isCur = shift === 0 && i === current;
+        const mark = marks && marks.get(`${iter + Math.sign(shift)}:${i}`);
         e.notes.forEach(n => {
           const y = top + (n.s - 1) * gap, role = roleOf(e, n), label = String(n.f);
           const bw = (isCur ? 30 : 24) + (label.length > 1 ? 6 : 0), bh = isCur ? 26 : 20;
@@ -56,6 +58,10 @@ export class TabStrip {
           g.fillStyle = role === 'f' || role === 'o' ? '#2b1d17' : '#fff';
           g.font = `700 ${isCur ? 15 : 13}px Barlow, system-ui, sans-serif`;
           g.fillText(label, xs, y + 1);
+        });
+        if (mark) e.notes.forEach(n => {   // hit: green underline; miss: red
+          g.globalAlpha = 1; g.fillStyle = mark === 'hit' ? '#3a9a5b' : colors.r;
+          roundRect(g, xs - 10, top + (n.s - 1) * gap + 12, 20, 3.5, 1.75); g.fill();
         });
       });
     }

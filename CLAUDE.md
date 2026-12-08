@@ -24,11 +24,12 @@ app/styles.css        theme tokens: --root red, --third blue, --fifth gold, --wo
 app/js/theory.js      pitch math (strings 1=high e .. 6=low E), KEYS, spell(), scaleSet/keyDegree, shape tables (written in E), shapeAt/shapesForKey, checkShapes()
 app/js/exercises.js   generators (upDown, rootToRoot, thirds, ROUTES across the neck, triad cycles, I-IV-V) + exercisesFor(key) catalog, checkRoutes/checkTriads
 app/js/audio.js       Engine: Web Audio lookahead scheduler; ticks of one note-unit drive both click and notes
-app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, inlays, sidedots, map, bg (shape), query, shade, pin (string names), ghost (next 2), live; view = viewBox pan
+app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, inlays, sidedots, map, bg (shape), query, quiz, shade, pin (string names), ghost (next 2), heard (listening), live; view = viewBox pan
 app/js/tabstrip.js    canvas tab strip scrolling past a fixed playhead
 app/js/query.js       "Find on neck" grammar: parseQuery(text, keyRoot), checkQueries() self-test
 app/js/quiz.js        recall quiz: quizSpots, nextQuestion (weighted by weak spots), record/weakness stats, checkQuiz()
-app/js/main.js        settings (localStorage key ft-settings), transport, keyboard, viewWindow(), rAF loop
+app/js/listen.js      audio input: detectPitch() (YIN), Listener (stable note, fresh pluck), checkListen()
+app/js/main.js        settings (localStorage key ft-settings), transport, keyboard, viewWindow(), listening, rAF loop
 ```
 
 Event model: `{ notes:[{s,f}], units, root, shape?, label?, chord?, shift? }`. `shift` marks a shape-change note (ghost ring gets a "shift" tag). `units` is in the selected note value (8ths default). `root` is a pitch class (C=0) and sets role colours (root/3rd/5th).
@@ -45,7 +46,7 @@ Other keys never add fingering data: a shape slides along the neck. A shape id i
 
 ## Page layout
 
-Top to bottom: header (key, exercise, pattern, Timed / Step / Quiz, "?" keyboard help), the now line, the neck, then one toolbar under the neck (View + range, Map, Names / Degrees, Find, Dots). The Find bar (with example chips) opens from the toolbar; closing it clears the highlights. Below the stage is one transport card: Play (Timed) or the step arrows (Step), tempo, note value, Click, Loop, and a "More" drawer (count-in, reference tone, volume, speed-up ladder). Quiz mode hides the transport, tab strip and Find; the quiz bar and answer buttons take their place. Popovers are `<details class="pop">` and close on an outside click or Escape.
+Top to bottom: header (key, exercise, pattern, Timed / Step / Quiz, "?" keyboard help), the now line, the neck, then one toolbar under the neck (View + range, Map, Names / Degrees, Find, Listen + its options popover, Dots). The Find bar (with example chips) opens from the toolbar; closing it clears the highlights. Below the stage is one transport card: Play (Timed) or the step arrows (Step), tempo, note value, Click, Loop, and a "More" drawer (count-in, reference tone, volume, speed-up ladder). Quiz mode hides the transport, tab strip and Find; the quiz bar and answer buttons take their place. Popovers are `<details class="pop">` and close on an outside click or Escape.
 
 - Show controls only in the mode that uses them (hide, don't disable). Settings you set once go in More or a popover, not on the main rows.
 - Two control heights: `--h` (44px: header, mode switch, transport, quiz answers) and `--h-sm` (36px: everything else).
@@ -59,13 +60,23 @@ Settings `view` (`full` | `follow` | `range`), `rangeFrom`, `rangeTo`, and `inla
 
 Setting `key` is a key name (`'E'`, `'Bb'`, `'F#'`; picker in the header, all 12 major keys); read the pitch class through `keyRoot()` in main.js, never `KEYS.E` in UI code. Exercise data is written in E; `exercisesFor(key)` builds the catalog in the current key with the same ids (saved settings keep working) and key-aware titles. Changing key rebuilds the catalog and re-runs any Find query. Setting `noteMap`: `off` | `scale` | `all`. The map layer draws every fret 0..NECK_FRETS: key notes role-coloured relative to the event's root (so it follows the chord in I-IV-V), other degrees neutral pearl; notes outside the key as faint rings labelled by name or `keyDegree()` (b2 b3 #4 b6 b7). It skips spots the shape/background layer already draws, and with the map on the shape layer is drawn solid with an outline.
 
-Visibility ranking (keep it when restyling): live note > ghost rings > query highlights > shape notes > map key notes > map notes outside the key. The white rim and halo are reserved for the live note.
+Visibility ranking (keep it when restyling): live note > heard note (listening: teal, green when it matches) > ghost rings > query highlights > shape notes > map key notes > map notes outside the key. The white rim and halo are reserved for the live note.
 
 Note names go through `spell(p, key)` (`nm()` in main.js), never `NAMES` directly: in-key notes use each letter once (F# major has E#, F major has Bb); notes outside the key are spelled by degree (b3 of F = Ab), falling back to the key's plain sharps/flats (`plainName`) rather than B#, Cb, E#, Fb or doubles. Picker spellings: F# not Gb, Db not C#. The quiz uses `plainName` unless its notes are In key (so a naturals drill in F# still says F), and accepts any spelling. Find spells chords from the typed root (`triadSpelling`: C# chord = C# E# G#).
 
 ## Find on neck (query box)
 
 `query.js` is a small fixed grammar, no LLM/API. Order: spelled accidentals are normalised ("c sharp" -> c#, "flat 7" -> b7), string and fret limits are cut out, then a chord ("A chord", "chord tones of A"), naturals ("naturals", "natural notes", "whole notes"), a key ("in A major", "E major scale", "key of A"), and the remaining words must all be note names, degree words (`DEGREE_WORDS`) or `FILLER`; any other word makes it an error with examples, so it never guesses. "e string" = high e, "E string" = low E; a lone lowercase "a" is an article unless it's the whole query or "a's". "Thirds" means the 3rd degree (G# in E), not the interval pattern. Add phrasings in the tables and add a case to `CASES`; `checkQueries()` runs on load and logs `[query]` warnings. The query isn't saved between visits.
+
+## Listening
+
+`listen.js` plus the Listening section of main.js. The Listen button (toolbar, with a level bar) asks for the input through `getUserMedia` with echo cancelling, noise suppression and auto gain off, and feeds an AnalyserNode on the engine's AudioContext. Each animation frame `ear.read(sens)` runs YIN on the newest 2048 samples: a note is `stable` after 3 identical frames above the noise gate (Sensitivity sets the gate), and `fresh` marks a new pluck (a new pitch, or the same pitch with the level jumping from its trough). One note at a time: chords count when any of their notes is played.
+
+- Heard note: chip next to the now note (name, octave, cents) and the `heard` layer on the neck: every place that exact pitch sits (teal disc with the name) plus other octaves (faint ring), green when it's the note asked for. Shown whenever listening, playing or not.
+- Step mode waits: a fresh pluck of the current note moves on (needs a pluck after the last step, so a ringing note doesn't skip ahead). With the reference tone on, input is ignored for 0.7 s after an auto-step so a mic doesn't hear the tone as you.
+- Timed mode scores: a note is a hit if its pitch is held during the note and was plucked at most ~250 ms (half a unit) early; unhit notes are misses when they end. `LAG` (0.06 s) shifts readings back to the pluck. Marks are kept per loop (`iter:index`), drawn as underlines on the tab strip, and the beat tag shows "n/m hit".
+- Settings: `listenSens`, `listenOctave` ("Any octave counts"), `listenDevice` (input picker, filled after permission). Listening itself isn't saved (it needs the input each visit) and is switched off in Quiz mode.
+- `getUserMedia` only works on localhost or HTTPS. To test without a guitar, override `navigator.mediaDevices.getUserMedia` in the console to return a `MediaStreamAudioDestinationNode` stream from a synth; `checkListen()` (`[listen]`) tests the detector on synthetic plucked tones on load.
 
 ## Quiz mode
 
@@ -93,5 +104,5 @@ Load http://localhost:8080, check the browser console for errors, and play at le
 ## Roadmap
 
 1. Feature tweaks (Andy's list): C = note map (Off / Scale notes / All notes, key as a variable); D = a query box ("all the A's", "thirds in E major", "b7") parsed locally with a small fixed grammar, no LLM/API, highlighting on the note-map layer.
-2. Phase 2: listen through an audio interface (iRig HD X) with monophonic pitch detection (e.g. the Pitchy library), hit/miss feedback, and a "wait for the right note" mode. getUserMedia only works on localhost or HTTPS, so test it on the machine you're playing on. Strummed chords (polyphonic detection) are out of scope; check triads arpeggiated.
+2. Listening is in (see Listening). Next: tune the gate/lag on Andy's iRig HD X, listening in the quiz (play the note to answer), per-note timing feedback (early/late). Strummed chords (polyphonic detection) stay out of scope.
 3. New homework as lessons progress. All 12 major keys are done; minor keys, pentatonic and blues come next (the relative minor reuses the major key's shapes).

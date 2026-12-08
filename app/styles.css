@@ -56,6 +56,20 @@ main{padding:14px max(3vw,14px) 28px;max-width:1500px;margin:0 auto}
 
 .toolsEnd{display:flex;gap:8px;margin-left:auto}
 .findToggle[aria-expanded=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+/* Listening: toggle with a level bar, options popover, heard-note chip */
+.listenGroup{display:inline-flex}
+.listenBtn{display:inline-flex;align-items:center;gap:8px;border-radius:10px 0 0 10px;--lvl:0}
+.listenBtn .lvl{width:6px;height:18px;border-radius:3px;background:linear-gradient(to top,#22a99b calc(var(--lvl)*100%),var(--line) 0)}
+.listenBtn[aria-pressed=true]{border-color:#22a99b;box-shadow:inset 0 0 0 1px #22a99b}
+.listenOpts>summary{border-radius:0 10px 10px 0;border-left:0;padding:0 10px}
+.listenOpts>summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);opacity:.6}
+.popBody .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:var(--h-sm);font-weight:500}
+.popBody .row select{min-height:32px;max-width:220px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 6px}
+.popBody .row input[type=range]{accent-color:#22a99b}
+.popNote{margin:6px 0 0;font-size:13px;color:var(--mut);max-width:300px}
+.heard{font-weight:700;font-size:15px;padding:3px 10px;border-radius:999px;border:2px solid #22a99b;color:#22a99b;white-space:nowrap}
+.heard.match{border-color:#3a9a5b;background:#3a9a5b;color:#fff}.heard[hidden]{display:none}
+.heard small{font-weight:500;opacity:.8;margin-left:4px}
 .rangeWrap{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:14px}.rangeWrap[hidden]{display:none}
 input[type=number]{width:4em;min-height:var(--h-sm);padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
 
@@ -90,7 +104,7 @@ input[type=number]{width:4em;min-height:var(--h-sm);padding:0 6px;border:1px sol
 .qButtons{display:grid;grid-template-columns:repeat(12,minmax(40px,1fr));gap:6px;flex:1 1 520px}
 .qButtons button{padding:0;min-height:var(--h);font-size:16px}
 .quizAnswers>button{min-height:var(--h)}
-.stage.quiz .tab,.stage.quiz .nextLine,.stage.quiz .beats i,.stage.quiz .findToggle,.stage.quiz .findBar{display:none}
+.stage.quiz .tab,.stage.quiz .nextLine,.stage.quiz .beats i,.stage.quiz .findToggle,.stage.quiz .findBar,.stage.quiz .listenGroup,.stage.quiz .heard{display:none}
 .neckWrap.picking .neck{cursor:crosshair}
 @media(max-width:700px){.qButtons{grid-template-columns:repeat(6,1fr)}}
 

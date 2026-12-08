@@ -1,17 +1,19 @@
 // UI wiring: settings, transport, keyboard, and the animation loop.
-import { KEYS, KEY_NAME, pc, degree, chordRole, ROLE_LABEL, shapeAt, shapeNotes, checkShapes, scaleSet, keyDegree, spell, plainName } from './theory.js';
+import { KEYS, KEY_NAME, pc, midi, degree, chordRole, ROLE_LABEL, shapeAt, shapeNotes, checkShapes, scaleSet, keyDegree, spell, plainName } from './theory.js';
 import { exercisesFor, PATTERNS, checkRoutes, checkTriads } from './exercises.js';
 import { Engine } from './audio.js';
 import { Fretboard, ROLE_COLOR, NECK_FRETS } from './fretboard.js';
 import { TabStrip } from './tabstrip.js';
 import { parseQuery, checkQueries } from './query.js';
+import { Listener, checkListen } from './listen.js';
 import { quizSpots, nextQuestion, record, weakness, loadStats, saveStats, noteFromText, checkQuiz, DEGREE_ANSWERS } from './quiz.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = { ex: 'scale-D', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
   loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120,
   view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', noteMap: 'off', inlays: true, sideDots: true,
-  quizType: 'name', quizNotes: 'nat', quizString: 0, quizHeat: false };
+  quizType: 'name', quizNotes: 'nat', quizString: 0, quizHeat: false,
+  listenOctave: false, listenSens: 0.6, listenDevice: '' };
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ft-settings') || '{}') }; } catch (e) {}
 const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)); } catch (e) {} };
@@ -22,6 +24,7 @@ for (const p of checkRoutes()) console.warn('[routes]', p);
 for (const p of checkTriads()) console.warn('[triads]', p);
 for (const p of checkQueries()) console.warn('[query]', p);
 for (const p of checkQuiz()) console.warn('[quiz]', p);
+for (const p of checkListen()) console.warn('[listen]', p);
 
 const eng = new Engine(), fb = new Fretboard($('neck')), tab = new TabStrip($('tab'));
 let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = null, shownMap = null, loops = 0, stepPos = 0;
@@ -190,6 +193,7 @@ function currentIndex(pos) {
 function start() {
   if (S.mode !== 'play') return;
   build(); applyEngine();
+  hitMarks.clear(); hitIter = 0; lastFinal = -1;
   loops = 0; $('loops').textContent = '0';
   eng.start(events);
   running = true;
@@ -207,6 +211,7 @@ function applyEngine() {
 function step(d) {
   if (S.mode !== 'step') return;
   stepIdx = (stepIdx + d + events.length) % events.length;
+  stepArmedAt = performance.now();   // listening: the next note needs a new pluck
   if (S.tone) { eng.ensure(); eng.unitBeats = S.nv === '4' ? 1 : 0.5; eng.playEvent(events[stepIdx], eng.now + 0.01); }
 }
 function setBpm(v) {
@@ -214,6 +219,109 @@ function setBpm(v) {
   eng.bpm = S.bpm; $('bpm').value = S.bpm; $('bpmVal').textContent = S.bpm; save();
 }
 function restartIfRunning() { if (running) { stop(); start(); } else build(); }
+
+// ---- Listening ----
+// The guitar through the interface. While listening, every place the held note sits is
+// marked on the neck (that exact pitch: teal disc; other octaves: faint ring), green when
+// it's the note asked for. Step mode moves on when you play the right note (a new pluck).
+// Timed mode marks each note hit or miss on the tab. Not saved: press Listen each visit.
+const ear = new Listener();
+const LAG = 0.06;   // s from pluck to a stable reading (analysis block + 3-frame hold)
+let listening = false, heardKey = '', lastFreshAt = 0, lastFreshPos = -Infinity, stepArmedAt = 0, quietUntil = 0;
+let hitMarks = new Map(), hitIter = 0, lastFinal = -1;
+const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+// Does heard note m count for event e? Any note of a chord counts (one note at a time).
+const matches = (m, e) => m != null && !!e && e.notes.some(n => { const x = midi(n.s, n.f); return S.listenOctave ? (x - m) % 12 === 0 : x === m; });
+
+async function setListen(on) {
+  ear.stop(); listening = false; heardKey = ''; fb.setHeard([]); $('heard').hidden = true;
+  if (on) {
+    eng.ensure();
+    $('listenMsg').textContent = 'Starting…';
+    try {
+      await ear.start(eng.ctx, S.listenDevice);
+      listening = true;
+      $('listenMsg').textContent = `Listening to ${ear.label || 'the default input'}. Play a note: every place it sits lights up.`;
+      fillDevices();
+    } catch (err) {
+      $('listenMsg').textContent = err.name === 'NotAllowedError' ? "The browser blocked the input. Allow the microphone for this page in the browser's site settings, then press Listen again."
+        : err.name === 'NotFoundError' || err.name === 'OverconstrainedError' ? 'No input found. Plug in the interface (or pick another input) and press Listen again.'
+        : `Couldn't start listening: ${err.message}`;
+      document.querySelector('.listenOpts').open = true;
+    }
+  }
+  hitMarks.clear(); syncUI();
+}
+async function fillDevices() {
+  const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  $('inDevice').innerHTML = '<option value="">Default input</option>' +
+    ds.map(d => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Input')}</option>`).join('');
+  $('inDevice').value = ds.some(d => d.deviceId === S.listenDevice) ? S.listenDevice : '';
+}
+function drawHeard(r, e) {
+  const m = r.stable, match = matches(m, e), lbl = p => S.labels === 'n' ? nm(p) : keyDegree(p, keyRoot());
+  const key = [m, match, S.key, S.labels].join('|');
+  if (key === heardKey) return;
+  heardKey = key;
+  const chip = $('heard');
+  chip.hidden = m == null;
+  if (m == null) { fb.setHeard([]); return; }
+  chip.classList.toggle('match', match);
+  chip.innerHTML = `${nm(m % 12)}${Math.floor(m / 12) - 1}<small>${r.cents > 0 ? '+' : ''}${r.cents}¢</small>`;
+  const spots = [];
+  for (let s = 1; s <= 6; s++) for (let f = 0; f <= NECK_FRETS; f++) {
+    const x = midi(s, f);
+    if ((x - m) % 12 === 0) spots.push({ s, f, exact: x === m, label: lbl(m % 12) });
+  }
+  fb.setHeard(spots, match);
+}
+// Timed mode: a note is a hit when its pitch is held during the note and was plucked no
+// more than ~250 ms early; a note nobody hit by its end is a miss.
+function scoreFrame(r) {
+  const p = eng.position();
+  if (!p) return;
+  const posL = p.pos - LAG / eng.unitSec, early = Math.min(0.5, 0.25 / eng.unitSec);
+  if (p.iter !== hitIter) {   // new loop: close out the last one, forget older ones
+    for (let i = lastFinal + 1; i < events.length; i++) if (!hitMarks.has(`${hitIter}:${i}`)) hitMarks.set(`${hitIter}:${i}`, 'miss');
+    for (const k of [...hitMarks.keys()]) if (+k.split(':')[0] < p.iter - 1) hitMarks.delete(k);
+    hitIter = p.iter; lastFinal = -1;
+  }
+  if (posL < 0) return;
+  for (let i = lastFinal + 1; i < events.length && events[i].start + events[i].units <= posL; i++) {
+    if (!hitMarks.has(`${hitIter}:${i}`)) hitMarks.set(`${hitIter}:${i}`, 'miss');
+    lastFinal = i;
+  }
+  if (r.stable == null) return;
+  const iL = currentIndex(posL);
+  for (const i of [iL, iL + 1]) {
+    const e = events[i], k = `${hitIter}:${i}`;
+    if (!e || hitMarks.get(k) === 'hit') continue;
+    const inWin = x => x >= e.start - early && x < e.start + e.units;
+    if (inWin(posL) && inWin(lastFreshPos) && matches(r.stable, e)) { hitMarks.set(k, 'hit'); break; }
+  }
+}
+function hitScore() {
+  let hit = 0, done = 0;
+  for (let i = 0; i < events.length; i++) { const v = hitMarks.get(`${hitIter}:${i}`); if (v) { done++; if (v === 'hit') hit++; } }
+  return done ? ` · ${hit}/${done} hit` : '';
+}
+function listenFrame(idx) {
+  const r = ear.read(S.listenSens);
+  if (!r) return;
+  const now = performance.now();
+  $('listen').style.setProperty('--lvl', Math.min(1, r.level * 10).toFixed(2));
+  if (r.fresh) {
+    lastFreshAt = now;
+    const p = running && eng.position();
+    lastFreshPos = p ? p.pos - LAG / eng.unitSec : -Infinity;
+  }
+  drawHeard(r, events[Math.max(0, idx)]);
+  if (now < quietUntil) return;
+  if (S.mode === 'step' && r.stable != null && lastFreshAt > stepArmedAt && matches(r.stable, events[stepIdx])) {
+    step(1);
+    if (S.tone) quietUntil = performance.now() + 700;   // don't hear the reference tone through a mic as your note
+  } else if (S.mode === 'play' && running) scoreFrame(r);
+}
 
 // ---- Animation loop ----
 const beatEls = [...document.querySelectorAll('.beats i')];
@@ -405,12 +513,15 @@ function frame(ts) {
     pos = stepPos; idx = stepIdx;
   }
   show(idx);
+  if (listening) listenFrame(idx);
   fb.tick(dt);
   // beat lights
   const upb = eng.upb, b = Math.floor(pos / upb), beat = ((b % 4) + 4) % 4;
   beatEls.forEach((el, k) => { el.classList.toggle('on', running && k === beat); el.classList.toggle('one', k === 0); });
-  $('beatTag').textContent = !running ? (S.mode === 'step' ? 'Step mode' : 'Ready') : pos < 0 ? 'Count-in' : 'Bar ' + (Math.floor(b / 4) + 1);
-  tab.draw({ events, pos, loopTicks: S.loop || !running ? eng.loopTicks : 0, upb, roleOf, colors, ink, muted, line, current: idx });
+  $('beatTag').textContent = !running ? (S.mode === 'step' ? (listening ? 'Step mode · play the note' : 'Step mode') : 'Ready')
+    : pos < 0 ? 'Count-in' : 'Bar ' + (Math.floor(b / 4) + 1) + (listening ? hitScore() : '');
+  tab.draw({ events, pos, loopTicks: S.loop || !running ? eng.loopTicks : 0, upb, roleOf, colors, ink, muted, line, current: idx,
+    marks: listening && running ? hitMarks : null, iter: hitIter });
 }
 
 // ---- Controls ----
@@ -440,6 +551,8 @@ function syncUI() {
   document.querySelectorAll('[data-qn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.qn === S.quizNotes)));
   document.querySelectorAll('[data-qs]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.qs === S.quizString)));
   $('quizHeat').checked = S.quizHeat;
+  $('listen').setAttribute('aria-pressed', String(listening));
+  $('anyOct').checked = S.listenOctave; $('sens').value = S.listenSens;
   fillAnswers();
   press('viewFull', S.view === 'full'); press('viewFollow', S.view === 'follow'); press('viewRange', S.view === 'range');
   $('rangeFrom').value = S.rangeFrom; $('rangeTo').value = S.rangeTo;
@@ -461,6 +574,7 @@ function setMode(m) {
   if (m === S.mode) return;
   const wasQuiz = S.mode === 'quiz';
   if (running) stop();
+  if (m === 'quiz' && listening) setListen(false);   // listening isn't part of the quiz yet
   set('mode', m);
   if (m === 'quiz') enterQuiz();
   else if (wasQuiz) exitQuiz();
@@ -541,6 +655,10 @@ $('find').addEventListener('keydown', e => {
   else if (e.key === 'Escape') { if ($('find').value) { $('find').value = ''; runQuery(''); } else { setFind(false); $('findToggle').focus(); } }
 });
 $('findToggle').addEventListener('click', () => setFind(!findOpen));
+$('listen').addEventListener('click', () => setListen(!listening));
+$('inDevice').addEventListener('change', e => { S.listenDevice = e.target.value; save(); if (listening) setListen(true); });
+$('sens').addEventListener('input', e => { S.listenSens = +e.target.value; save(); });
+$('anyOct').addEventListener('change', e => { S.listenOctave = e.target.checked; save(); heardKey = ''; });
 // Popovers (Dots, keyboard help): close on a click elsewhere or Escape.
 const pops = [...document.querySelectorAll('details.pop')];
 document.addEventListener('click', e => pops.forEach(p => { if (p.open && !p.contains(e.target)) p.open = false; }));

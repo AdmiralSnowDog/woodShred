@@ -50,10 +50,10 @@ export class Fretboard {
     // String names stay on the left edge of the view while the neck pans under them.
     o += `<g class="pin"><rect x="0" y="${T - 16}" width="${PIN - 4}" height="${5 * G + 32}" fill="var(--panel)" opacity=".92"/>` +
       ['e', 'B', 'G', 'D', 'A', 'E'].map((n, i) => `<text x="10" y="${Y(i + 1) + 4}" font-size="12" fill="currentColor" opacity=".6">${n}</text>`).join('') + `</g>`;
-    o += `<g class="ghost"></g><g class="live"></g></svg>`;
+    o += `<g class="ghost"></g><g class="heard"></g><g class="live"></g></svg>`;
     el.innerHTML = o;
     this.svg = el.querySelector('svg');
-    for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'query', 'quiz', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
+    for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'query', 'quiz', 'shade', 'pin', 'ghost', 'heard', 'live']) this[k] = el.querySelector('.' + k);
 
     // View state: current and target viewBox x/width, in SVG units.
     this.vx = 0; this.vw = WIDTH; this.win = null; this.snapNext = true;
@@ -184,6 +184,20 @@ export class Fretboard {
       `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="${15 - k * 2}" fill="none" stroke="${ROLE_COLOR[n.role]}" stroke-width="${3 - k}" stroke-dasharray="${k ? '3 4' : '0'}" opacity="${0.9 - k * 0.3}"/>` +
       `<text x="${X(n.f) + 15}" y="${Y(n.s) - 11}" font-size="11" font-weight="700" fill="currentColor" opacity="${0.85 - k * 0.3}">${k + 1}${n.shift ? ' shift' : ''}</text>`
     ).join('')).join('');
+  }
+
+  // Listening: every place the heard note sits. spots: [{s,f,exact,label}]. exact = that
+  // very pitch (where you could be playing it): teal disc with the name. Other octaves of
+  // the same note: faint ring. match = the heard note is the one asked for: green.
+  setHeard(spots, match = false) {
+    const c = match ? '#3a9a5b' : '#22a99b';
+    this.heard.innerHTML = spots.map(n => n.exact
+      ? `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="17.5" fill="none" stroke="${c}" stroke-width="3.2"/>` +
+        `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="11" fill="${c}" opacity=".9"/>` +
+        `<text x="${X(n.f)}" y="${Y(n.s) + 3.8}" text-anchor="middle" font-size="${n.label.length > 1 ? 9.5 : 11}" font-weight="700" fill="#fff">${n.label}</text>`
+      : `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="11" fill="none" stroke="${c}" stroke-width="1.6" opacity=".7"/>` +
+        `<text x="${X(n.f)}" y="${Y(n.s) + 3.2}" text-anchor="middle" font-size="8.5" font-weight="600" fill="${c}" opacity=".9">${n.label}</text>`
+    ).join('');
   }
 
   setLive(notes, pulseKey) {
