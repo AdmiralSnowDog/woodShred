@@ -1,0 +1,64 @@
+/* Rosewood fretboard on a dark practice-room ground; red root, blue 3rd, gold 5th. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f3ee,#14110e);--panel:light-dark(#fff,#1f1a15);--ink:light-dark(#1d1916,#efe9e1);
+  --mut:light-dark(#6b625a,#a99f94);--line:light-dark(#e3dcd2,#332b24);--band:light-dark(#e9dfcf,#2a221b);
+  --wood:#3a2820;--pearl:#f4efe6;--root:#d9412b;--third:#2f6fd6;--fifth:#e0a526;--acc:#d9412b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+h1{font:700 28px/1 "Barlow Condensed",Barlow,sans-serif;margin:0;margin-right:auto}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--panel);border-radius:10px;cursor:pointer;font-weight:600}
+button:hover{border-color:var(--mut)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--fifth);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.top{display:flex;flex-wrap:wrap;align-items:end;gap:12px 18px;padding:16px max(3vw,14px);border-bottom:1px solid var(--line)}
+.fld{display:grid;gap:2px;font-size:13px;color:var(--mut)}
+.fld select{min-height:44px;font-size:16px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-width:220px}
+
+main{padding:14px max(3vw,14px) 28px;max-width:1500px;margin:0 auto}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 14px 10px}
+
+.now{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 22px;padding:2px 6px 8px}
+.nowMain{display:flex;align-items:baseline;gap:10px}
+#nowNote{font:700 clamp(40px,6vw,64px)/1 "Barlow Condensed",sans-serif;min-width:2.2ch}
+.role{font-weight:700;font-size:16px;padding:3px 10px;border-radius:999px;color:#fff;background:var(--mut)}
+.role[data-r=r]{background:var(--root)}.role[data-r=t]{background:var(--third)}.role[data-r=f]{background:var(--fifth);color:#2a1c00}.role:empty{display:none}
+.nowLabel{font-weight:600;font-size:17px}
+.nextLine{color:var(--mut)}
+.beats{display:flex;align-items:center;gap:8px}
+.beatTag{font-size:13px;color:var(--mut);min-width:4.5em;text-align:right}
+.beats i{width:16px;height:16px;border-radius:50%;background:var(--line);transition:background .06s}
+.beats i.on{background:var(--ink)}.beats i.on.one{background:var(--acc)}
+
+.neckWrap{overflow-x:auto}
+.neck{display:block;width:100%;min-width:760px;height:auto;font-family:Barlow,sans-serif}
+.hit .halo{animation:pulse .35s ease-out}
+@keyframes pulse{from{r:12;opacity:.6}to{r:22;opacity:.25}}
+.tab{display:block;width:100%;height:170px;margin-top:6px}
+
+.transport{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+.group{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.big{min-width:120px;font-size:18px;background:var(--acc);border-color:var(--acc);color:#fff}
+.big[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.sm{padding:0;width:44px;font-size:18px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tempoLbl{display:flex;align-items:center;gap:10px}
+.tempoLbl input{width:min(260px,40vw);accent-color:var(--acc)}
+.tempoLbl span{white-space:nowrap;min-width:5.5em}
+#bpmVal{font-size:22px}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:500}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.vol{display:inline-flex;align-items:center;gap:8px;color:var(--mut)}
+.vol input{width:110px;accent-color:var(--acc)}
+.ladder input[type=number]{width:4.2em;min-height:40px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.loops{color:var(--mut);margin-left:auto}
+.keys{color:var(--mut);font-size:14px;margin:14px 2px 0}
+kbd{font:600 12px Barlow,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--panel)}
+
+@media(max-width:700px){
+  .now{grid-template-columns:1fr auto}.nowSide{grid-column:1/-1;order:3}
+  h1{font-size:24px;width:100%}.fld select{min-width:0;width:100%}.fld{flex:1 1 200px}
+}

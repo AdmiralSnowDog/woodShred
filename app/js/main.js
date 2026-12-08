@@ -1,0 +1,211 @@
+// UI wiring: settings, transport, keyboard, and the animation loop.
+import { NAMES, KEYS, SHAPES, pc, degree, chordRole, ROLE_LABEL, shapeNotes } from './theory.js';
+import { EXERCISES, PATTERNS } from './exercises.js';
+import { Engine } from './audio.js';
+import { Fretboard, ROLE_COLOR } from './fretboard.js';
+import { TabStrip } from './tabstrip.js';
+
+const $ = id => document.getElementById(id);
+const DEFAULTS = { ex: 'scale-E', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
+  loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120 };
+let S = { ...DEFAULTS };
+try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ft-settings') || '{}') }; } catch (e) {}
+const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)); } catch (e) {} };
+
+const eng = new Engine(), fb = new Fretboard($('neck')), tab = new TabStrip($('tab'));
+let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = null, loops = 0, stepPos = 0;
+
+const ROLE_NAME = { r: 'Root', t: '3rd', f: '5th' };
+const roleOf = (e, n) => chordRole(pc(n.s, n.f), e.root);
+const isChordEx = () => ex.group !== 'E major scale';
+function labelOf(e, n) {
+  const p = pc(n.s, n.f);
+  if (S.labels === 'n') return NAMES[p];
+  return isChordEx() ? (ROLE_LABEL[chordRole(p, e.root)] || degree(p, e.root)) : degree(p, KEYS.E);
+}
+const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n) });
+
+// ---- Build exercise ----
+function build() {
+  ex = EXERCISES.find(x => x.id === S.ex) || EXERCISES[0];
+  events = ex.build(S.pattern);
+  eng.unitBeats = S.nv === '4' ? 1 : 0.5;
+  eng.load(events);
+  stepIdx = 0; stepPos = 0; shownIdx = null; shownBg = null;
+  $('patternWrap').style.visibility = ex.usesPattern ? 'visible' : 'hidden';
+}
+
+function backgroundFor(i) {
+  const e = events[Math.max(0, i)];
+  if (e.shape) {
+    const key = e.shape;
+    return { key: 'shape-' + key + S.labels, band: SHAPES[key], notes: shapeNotes(key).map(n => decorate(e, n)) };
+  }
+  // Triads/progressions: show every position the exercise visits, dimmed.
+  const seen = new Map();
+  events.forEach(ev => ev.notes.forEach(n => { const k = n.s + ':' + n.f; if (!seen.has(k)) seen.set(k, decorate(ev, n)); }));
+  return { key: 'all-' + ex.id + S.labels, band: null, notes: [...seen.values()] };
+}
+
+function show(i) {
+  if (i === shownIdx) return;
+  shownIdx = i;
+  const idx = Math.max(0, i), e = events[idx];
+  const bg = backgroundFor(idx);
+  if (bg.key !== shownBg) {
+    shownBg = bg.key;
+    fb.setBackground(bg.notes);
+    if (bg.band) fb.setBand(bg.band.a, bg.band.b, bg.band.label); else fb.setBand(null);
+  }
+  const live = i < 0 ? [] : e.notes.map(n => decorate(e, n));
+  const after = i < 0 ? [0, 1] : [1, 2];
+  const ghosts = after.map(k => events[(idx + k) % events.length]).filter(Boolean).map(ev => ev.notes.map(n => decorate(ev, n)));
+  fb.setLive(live, i);
+  fb.setGhosts(ghosts);
+  // Now-playing panel
+  const shownEv = i < 0 ? events[0] : e;
+  const names = shownEv.notes.map(n => NAMES[pc(n.s, n.f)]);
+  $('nowNote').textContent = i < 0 ? 'Ready' : (shownEv.chord ? names.join(' ') : names[0]);
+  const r = shownEv.notes.length === 1 ? roleOf(shownEv, shownEv.notes[0]) : 'chord';
+  const roleEl = $('nowRole');
+  roleEl.dataset.r = r;
+  roleEl.textContent = i < 0 ? '' : r === 'chord' ? 'Chord' :
+    (ROLE_NAME[r] || (isChordEx() ? '' : 'Degree ' + degree(pc(shownEv.notes[0].s, shownEv.notes[0].f), KEYS.E)));
+  $('nowLabel').textContent = shownEv.label || (shownEv.shape ? SHAPES[shownEv.shape].label : ex.title);
+  const nx = ghosts[0] ? ghosts[0].map(n => NAMES[pc(n.s, n.f)]).join(' ') : '';
+  $('nowNext').textContent = i < 0 ? names.join(' ') : nx;
+}
+
+function currentIndex(pos) {
+  if (pos < 0) return -1;
+  let lo = 0, hi = events.length - 1, ans = 0;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (events[m].start <= pos) { ans = m; lo = m + 1; } else hi = m - 1; }
+  return pos >= eng.total ? events.length - 1 : ans;
+}
+
+// ---- Transport ----
+function start() {
+  if (S.mode !== 'play') return;
+  build(); applyEngine();
+  loops = 0; $('loops').textContent = '0';
+  eng.start(events);
+  running = true;
+  $('play').textContent = 'Stop'; $('play').setAttribute('aria-pressed', 'true');
+}
+function stop() {
+  eng.stop(); running = false;
+  $('play').textContent = 'Play'; $('play').setAttribute('aria-pressed', 'false');
+  shownIdx = null;
+}
+function applyEngine() {
+  Object.assign(eng, { bpm: S.bpm, click: S.click, tone: S.tone, countIn: S.countIn, loop: S.loop });
+  eng.setVolume(S.volume);
+}
+function step(d) {
+  if (S.mode !== 'step') return;
+  stepIdx = (stepIdx + d + events.length) % events.length;
+  if (S.tone) { eng.ensure(); eng.unitBeats = S.nv === '4' ? 1 : 0.5; eng.playEvent(events[stepIdx], eng.now + 0.01); }
+}
+function setBpm(v) {
+  S.bpm = Math.max(30, Math.min(200, Math.round(v)));
+  eng.bpm = S.bpm; $('bpm').value = S.bpm; $('bpmVal').textContent = S.bpm; save();
+}
+function restartIfRunning() { if (running) { stop(); start(); } else build(); }
+
+// ---- Animation loop ----
+const beatEls = [...document.querySelectorAll('.beats i')];
+// Canvas can't parse light-dark(), so resolve each variable through a hidden element's computed color.
+const probe = document.createElement('i');
+probe.style.display = 'none';
+document.body.append(probe);
+function css(name) { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; }
+let colors = {}, ink = '', muted = '', line = '';
+function readColors() {
+  colors = { r: css('--root'), t: css('--third'), f: css('--fifth'), o: css('--pearl') };
+  ink = css('--ink'); muted = css('--mut'); line = css('--line');
+}
+readColors();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+
+function frame() {
+  requestAnimationFrame(frame);
+  let pos = 0, idx = 0;
+  if (running) {
+    for (const m of eng.takeMarks()) {
+      loops = m.iter; $('loops').textContent = loops;
+      if (S.ladder && loops % S.ladEvery === 0 && S.bpm < S.ladMax) setBpm(Math.min(S.ladMax, S.bpm + S.ladStep));
+    }
+    if (!eng.playing && eng.now > (eng.endTime ?? 0) + 0.3) stop();
+    const p = eng.position();
+    pos = p ? p.pos : (S.countIn ? -4 * eng.upb : 0);
+    idx = currentIndex(pos);
+  } else {
+    const target = events[stepIdx].start;
+    stepPos += (target - stepPos) * 0.25;
+    if (Math.abs(target - stepPos) > eng.total / 2) stepPos = target; // wrap jump
+    pos = stepPos; idx = stepIdx;
+  }
+  show(idx);
+  // beat lights
+  const upb = eng.upb, b = Math.floor(pos / upb), beat = ((b % 4) + 4) % 4;
+  beatEls.forEach((el, k) => { el.classList.toggle('on', running && k === beat); el.classList.toggle('one', k === 0); });
+  $('beatTag').textContent = !running ? (S.mode === 'step' ? 'Step mode' : 'Ready') : pos < 0 ? 'Count-in' : 'Bar ' + (Math.floor(b / 4) + 1);
+  tab.draw({ events, pos, loopTicks: S.loop || !running ? eng.loopTicks : 0, upb, roleOf, colors, ink, muted, line, current: idx });
+}
+
+// ---- Controls ----
+function fillSelects() {
+  const groups = [...new Set(EXERCISES.map(x => x.group))];
+  $('exercise').innerHTML = groups.map(g => `<optgroup label="${g}">` +
+    EXERCISES.filter(x => x.group === g).map(x => `<option value="${x.id}">${x.title}</option>`).join('') + '</optgroup>').join('');
+  $('pattern').innerHTML = Object.entries(PATTERNS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
+}
+function syncUI() {
+  $('exercise').value = S.ex; $('pattern').value = S.pattern;
+  setBpm(S.bpm);
+  ['click', 'tone', 'countIn', 'loop', 'ladder'].forEach(k => $(k).checked = S[k]);
+  $('volume').value = S.volume;
+  $('ladStep').value = S.ladStep; $('ladEvery').value = S.ladEvery; $('ladMax').value = S.ladMax;
+  const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
+  press('nv8', S.nv === '8'); press('nv4', S.nv === '4');
+  press('lblN', S.labels === 'n'); press('lblD', S.labels === 'd');
+  press('modePlay', S.mode === 'play'); press('modeStep', S.mode === 'step');
+  $('play').disabled = S.mode === 'step';
+  $('prev').disabled = $('next').disabled = S.mode !== 'step';
+}
+const set = (k, v, rebuild) => { S[k] = v; save(); syncUI(); if (rebuild) restartIfRunning(); else applyEngine(); shownIdx = null; shownBg = null; };
+
+$('exercise').addEventListener('change', e => set('ex', e.target.value, true));
+$('pattern').addEventListener('change', e => set('pattern', e.target.value, true));
+$('play').addEventListener('click', () => running ? stop() : start());
+$('modePlay').addEventListener('click', () => { set('mode', 'play'); });
+$('modeStep').addEventListener('click', () => { stop(); set('mode', 'step'); stepPos = events[stepIdx].start; });
+$('prev').addEventListener('click', () => step(-1));
+$('next').addEventListener('click', () => step(1));
+$('bpm').addEventListener('input', e => setBpm(+e.target.value));
+$('slower').addEventListener('click', () => setBpm(S.bpm - 2));
+$('faster').addEventListener('click', () => setBpm(S.bpm + 2));
+$('nv8').addEventListener('click', () => set('nv', '8', true));
+$('nv4').addEventListener('click', () => set('nv', '4', true));
+$('lblN').addEventListener('click', () => set('labels', 'n'));
+$('lblD').addEventListener('click', () => set('labels', 'd'));
+['click', 'tone', 'countIn', 'loop', 'ladder'].forEach(k => $(k).addEventListener('change', e => set(k, e.target.checked)));
+$('volume').addEventListener('input', e => { S.volume = +e.target.value; eng.setVolume(S.volume); save(); });
+['ladStep', 'ladEvery', 'ladMax'].forEach(k => $(k).addEventListener('change', e => {
+  const v = parseInt(e.target.value, 10); if (v > 0) { S[k] = v; save(); } else syncUI();
+}));
+
+document.addEventListener('keydown', e => {
+  const t = e.target, tag = t.tagName;
+  if (tag === 'SELECT' || (tag === 'INPUT' && t.type !== 'checkbox' && t.type !== 'range')) return;
+  if (e.key === ' ') { e.preventDefault(); S.mode === 'step' ? step(1) : (running ? stop() : start()); }
+  else if (e.key === 'ArrowRight' && tag !== 'INPUT') { e.preventDefault(); step(1); }
+  else if (e.key === 'ArrowLeft' && tag !== 'INPUT') { e.preventDefault(); step(-1); }
+  else if (e.key === 'ArrowUp' && tag !== 'INPUT') { e.preventDefault(); setBpm(S.bpm + 2); }
+  else if (e.key === 'ArrowDown' && tag !== 'INPUT') { e.preventDefault(); setBpm(S.bpm - 2); }
+});
+
+fillSelects();
+build();
+syncUI();
+requestAnimationFrame(frame);

@@ -1,0 +1,72 @@
+# Fretboard Trainer
+
+A visual practice app for guitar lessons. Exercises play on a full-neck fretboard in time with a metronome:
+
+- the current note lights up, and the next two show as ghost rings
+- the current scale shape stays visible, dimmed, in the background
+- a tab strip scrolls past a playhead under the neck
+
+Controls include tempo, 8ths or quarters, count-in, looping, a step mode (advance one note at a time), an optional reference tone, and a "speed up" ladder that raises the tempo every few loops.
+
+Current content: Lesson homework for the week of Dec 8, 2026. E major in five CAGED shapes (up and down, root to root, in 3rds), E triad inversions on G-B-e and D-G-B, and a voice-led E-A-B-E progression.
+
+## Run it
+
+You need Docker Desktop (Mac or Windows).
+
+```bash
+docker compose up -d --build
+```
+
+Then open http://localhost:8080. Stop it with `docker compose down`.
+
+**Without Docker:** from the `app` folder, run `python3 -m http.server 8080` and open the same address. Opening `index.html` straight from the file system won't work, because browsers block ES modules on `file://`.
+
+**While editing:** uncomment the `volumes:` lines in `docker-compose.yml`, run `docker compose up -d` again, and any file change shows up when you refresh the browser.
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| Space | Play / stop. In Step mode: next note |
+| ← → | Previous / next note in Step mode |
+| ↑ ↓ | Tempo ±2 bpm |
+
+## Project layout
+
+```
+app/
+  index.html        page shell and controls
+  styles.css
+  js/theory.js      notes, pitch math, CAGED shape data
+  js/exercises.js   exercise generators and the catalog  <- add homework here
+  js/audio.js       Web Audio timing engine, click and reference tone
+  js/fretboard.js   SVG neck renderer
+  js/tabstrip.js    scrolling tab on a canvas
+  js/main.js        UI wiring and animation loop
+Dockerfile, nginx.conf, docker-compose.yml
+```
+
+## Adding an exercise
+
+An exercise is a list of events. Each event is `{ notes: [{s, f}], units, root }`. Strings run 1 (high E) to 6 (low E), and `units` counts in the selected note value. Add an entry to `EXERCISES` in `js/exercises.js`:
+
+```js
+{ id: 'my-lick', group: 'Licks', title: 'My first lick',
+  build: () => [
+    { notes: [{ s: 2, f: 5 }], units: 1, root: 4 },
+    { notes: [{ s: 1, f: 4 }], units: 1, root: 4 },
+    { notes: [{ s: 1, f: 7 }], units: 2, root: 4 }
+  ] }
+```
+
+`root` is a pitch class (C = 0 … B = 11). It sets the colours: root red, 3rd blue, 5th gold.
+
+## Timing
+
+Everything is scheduled on the Web Audio clock with a short lookahead, one tick per note unit. The click and the notes share the same tick grid, so they stay locked together when the tempo changes mid-play.
+
+## Roadmap
+
+- Phase 2: listen through an audio interface (iRig) with monophonic pitch detection, hit/miss marks, and a "wait for the right note" mode. Browsers only allow audio input over `localhost` or HTTPS, which this Docker setup already covers on the machine you play on.
+- More keys: shapes are stored for E; transposing means shifting frets by the interval.

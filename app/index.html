@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fretboard Trainer</title>
+<meta name="claude:search" content="A guitar practice app that animates scale and triad exercises on a full-neck fretboard in time with a metronome. The current note lights up, the next two show as ghost rings, and a tab strip scrolls under a playhead, like a guitar learning app. Has tempo, count-in, looping, step mode, a reference tone, and a tempo ladder.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233a2820'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23d9412b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <h1>Fretboard Trainer</h1>
+  <label class="fld"><span>Exercise</span><select id="exercise"></select></label>
+  <label class="fld" id="patternWrap"><span>Pattern</span><select id="pattern"></select></label>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="now">
+      <div class="nowMain"><span id="nowNote">E</span><span id="nowRole" class="role"></span></div>
+      <div class="nowSide">
+        <div id="nowLabel" class="nowLabel"></div>
+        <div class="nextLine">Next: <b id="nowNext"></b></div>
+      </div>
+      <div class="beats" aria-label="Beat">
+        <span class="beatTag" id="beatTag">Ready</span>
+        <i></i><i></i><i></i><i></i>
+      </div>
+    </div>
+    <div id="neck" class="neckWrap"></div>
+    <canvas id="tab" class="tab" aria-label="Scrolling tab"></canvas>
+  </section>
+
+  <section class="transport">
+    <div class="group main">
+      <button id="play" class="big" aria-pressed="false">Play</button>
+      <div class="seg" role="group" aria-label="Mode">
+        <button id="modePlay" aria-pressed="true">Timed</button><button id="modeStep" aria-pressed="false">Step</button>
+      </div>
+      <button id="prev" class="sm" title="Previous note (←)" aria-label="Previous note">◀</button>
+      <button id="next" class="sm" title="Next note (→ or Space)" aria-label="Next note">▶</button>
+    </div>
+
+    <div class="group tempo">
+      <button id="slower" class="sm" aria-label="Slower">−</button>
+      <label class="tempoLbl"><input id="bpm" type="range" min="30" max="200" step="1"><span><b id="bpmVal">70</b> bpm</span></label>
+      <button id="faster" class="sm" aria-label="Faster">+</button>
+      <div class="seg" role="group" aria-label="Note value">
+        <button id="nv8" aria-pressed="true">8ths</button><button id="nv4" aria-pressed="false">Quarters</button>
+      </div>
+    </div>
+
+    <div class="group toggles">
+      <label class="chk"><input type="checkbox" id="click">Click</label>
+      <label class="chk"><input type="checkbox" id="tone">Reference tone</label>
+      <label class="chk"><input type="checkbox" id="countIn">Count-in</label>
+      <label class="chk"><input type="checkbox" id="loop">Loop</label>
+      <div class="seg" role="group" aria-label="Dot labels">
+        <button id="lblN" aria-pressed="true">Note names</button><button id="lblD" aria-pressed="false">Degrees</button>
+      </div>
+      <label class="vol">Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+    </div>
+
+    <div class="group ladder">
+      <label class="chk"><input type="checkbox" id="ladder">Speed up</label>
+      <span>+<input id="ladStep" type="number" min="1" max="20"> bpm every <input id="ladEvery" type="number" min="1" max="20"> loops, up to <input id="ladMax" type="number" min="40" max="220"> bpm</span>
+      <span class="loops">Loops: <b id="loops">0</b></span>
+    </div>
+  </section>
+
+  <p class="keys">Keys: <kbd>Space</kbd> play / stop (in Step mode: next note) · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>↑</kbd> <kbd>↓</kbd> tempo</p>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

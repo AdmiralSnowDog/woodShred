@@ -1,0 +1,11 @@
+services:
+  fretboard:
+    build: .
+    image: fretboard-trainer
+    container_name: fretboard-trainer
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+    # While editing, uncomment to see changes on browser refresh without rebuilding:
+    # volumes:
+    #   - ./app:/usr/share/nginx/html:ro
