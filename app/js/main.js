@@ -44,7 +44,7 @@ function build() {
   eng.unitBeats = S.nv === '4' ? 1 : 0.5;
   eng.load(events);
   stepIdx = 0; stepPos = 0; shownIdx = null; shownBg = null; shownMap = null;
-  $('patternWrap').style.visibility = ex.usesPattern ? 'visible' : 'hidden';
+  $('patternWrap').hidden = !ex.usesPattern;
 }
 
 function backgroundFor(i) {
@@ -106,6 +106,13 @@ function mapNotes(e, taken) {
 // ---- Find on neck ----
 // The current query (not saved between visits). Highlights every matching fret.
 let query = null;
+let findOpen = false;   // the Find bar opens from the toolbar; closing it clears the highlights
+function setFind(open) {
+  findOpen = open;
+  if (!open) { $('find').value = ''; runQuery(''); }
+  syncUI();
+  if (open) $('find').focus();
+}
 function renderQuery() {
   const out = $('findOut');
   if (!query) { fb.setQuery([]); out.textContent = ''; out.classList.remove('err'); return; }
@@ -430,8 +437,13 @@ function syncUI() {
   $('rangeFrom').value = S.rangeFrom; $('rangeTo').value = S.rangeTo;
   $('rangeWrap').hidden = S.view !== 'range';
   press('mapOff', S.noteMap === 'off'); press('mapScale', S.noteMap === 'scale'); press('mapAll', S.noteMap === 'all');
-  $('play').disabled = S.mode !== 'play';
-  $('prev').disabled = $('next').disabled = S.mode !== 'step';
+  // Each mode shows only the controls it uses: Play in Timed, the step arrows in Step, quiz controls in Quiz.
+  $('transport').hidden = quiz;
+  $('play').hidden = S.mode !== 'play';
+  $('prev').hidden = $('next').hidden = S.mode !== 'step';
+  $('loopsWrap').hidden = !S.loop;
+  $('findToggle').setAttribute('aria-expanded', String(findOpen));
+  $('findBar').hidden = !findOpen;
 }
 const set = (k, v, rebuild) => {
   S[k] = v; save(); syncUI(); if (rebuild) restartIfRunning(); else applyEngine(); shownIdx = null; shownBg = null; shownMap = null;
@@ -512,8 +524,13 @@ $('findGo').addEventListener('click', () => runQuery($('find').value));
 $('findClear').addEventListener('click', () => { $('find').value = ''; runQuery(''); });
 $('find').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); runQuery($('find').value); }
-  else if (e.key === 'Escape') { $('find').value = ''; runQuery(''); }
+  else if (e.key === 'Escape') { if ($('find').value) { $('find').value = ''; runQuery(''); } else { setFind(false); $('findToggle').focus(); } }
 });
+$('findToggle').addEventListener('click', () => setFind(!findOpen));
+// Popovers (Dots, keyboard help): close on a click elsewhere or Escape.
+const pops = [...document.querySelectorAll('details.pop')];
+document.addEventListener('click', e => pops.forEach(p => { if (p.open && !p.contains(e.target)) p.open = false; }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') pops.forEach(p => { if (p.open) { p.open = false; p.querySelector('summary').focus(); } }); });
 document.querySelectorAll('.chips button').forEach(b => b.addEventListener('click', () => { $('find').value = b.dataset.q; runQuery(b.dataset.q); }));
 
 fillSelects();

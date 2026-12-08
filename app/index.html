@@ -52,6 +52,25 @@
   </div>
   <label class="fld"><span>Exercise</span><select id="exercise"></select></label>
   <label class="fld" id="patternWrap"><span>Pattern</span><select id="pattern"></select></label>
+  <div class="topRight">
+    <div class="seg modes" role="group" aria-label="Mode">
+      <button id="modePlay" aria-pressed="true">Timed</button><button id="modeStep" aria-pressed="false">Step</button><button id="modeQuiz" aria-pressed="false">Quiz</button>
+    </div>
+    <details class="pop help">
+      <summary aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</summary>
+      <div class="popBody">
+        <p class="popHead">Keyboard</p>
+        <dl class="keyList">
+          <dt><kbd>Space</kbd></dt><dd>Play / stop (Step mode: next note)</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Step back / forward</dd>
+          <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Tempo up / down</dd>
+          <dt><kbd>G</kbd> <kbd>#</kbd></dt><dd>Quiz: type the note</dd>
+          <dt><kbd>b</kbd> <kbd>3</kbd></dt><dd>Quiz in Degrees: type the degree</dd>
+          <dt><kbd>Space</kbd></dt><dd>Quiz: next question</dd>
+        </dl>
+      </div>
+    </details>
+  </div>
 </header>
 
 <main>
@@ -67,89 +86,90 @@
         <i></i><i></i><i></i><i></i>
       </div>
     </div>
-    <div class="viewBar">
-      <span class="viewLbl">View</span>
+    <div id="neck" class="neckWrap"></div>
+    <div id="quizAnswers" class="quizAnswers" hidden>
+      <div id="qButtons" class="qButtons" role="group" aria-label="Answers"></div>
+      <button id="qShow">Show answer</button><button id="qNext">Next</button>
+    </div>
+    <div class="tools">
       <div class="seg" role="group" aria-label="Neck view">
-        <button id="viewFull" aria-pressed="true">Full neck</button><button id="viewFollow" aria-pressed="false">Follow shape</button><button id="viewRange" aria-pressed="false">Range</button>
+        <button id="viewFull" aria-pressed="true">Full neck</button><button id="viewFollow" aria-pressed="false">Follow</button><button id="viewRange" aria-pressed="false">Range</button>
       </div>
       <span id="rangeWrap" class="rangeWrap" hidden>frets <input id="rangeFrom" type="number" min="0" max="22" aria-label="From fret"> to <input id="rangeTo" type="number" min="0" max="22" aria-label="To fret"></span>
-      <span class="viewLbl">Note map</span>
+      <span class="pair"><span class="lbl">Map</span>
       <div class="seg" role="group" aria-label="Note map">
-        <button id="mapOff" aria-pressed="true">Off</button><button id="mapScale" aria-pressed="false">Scale notes</button><button id="mapAll" aria-pressed="false">All notes</button>
+        <button id="mapOff" aria-pressed="true">Off</button><button id="mapScale" aria-pressed="false">Scale</button><button id="mapAll" aria-pressed="false">All</button>
+      </div></span>
+      <div class="seg" role="group" aria-label="Dot labels">
+        <button id="lblN" aria-pressed="true">Names</button><button id="lblD" aria-pressed="false">Degrees</button>
       </div>
-      <label class="chk mk"><input type="checkbox" id="sideDots">Side dots</label>
-      <label class="chk mk"><input type="checkbox" id="inlays">Inlays</label>
+      <span class="toolsEnd">
+        <button id="findToggle" class="findToggle" aria-expanded="false" aria-controls="findBar">Find</button>
+        <details class="pop dots">
+          <summary>Dots</summary>
+          <div class="popBody">
+            <label class="chk"><input type="checkbox" id="inlays">Inlays on the neck</label>
+            <label class="chk"><input type="checkbox" id="sideDots">Side dots along the top</label>
+          </div>
+        </details>
+      </span>
     </div>
-    <div id="quizBar" class="quizBar" hidden>
-      <div class="seg" role="group" aria-label="Quiz type">
-        <button id="qtName" aria-pressed="true">Name the note</button><button id="qtFind" aria-pressed="false">Find the note</button>
-      </div>
-      <span class="viewLbl">Notes</span>
-      <div class="seg" role="group" aria-label="Quiz notes">
-        <button data-qn="nat">Naturals</button><button data-qn="all">All 12</button><button data-qn="key">In key</button>
-      </div>
-      <span class="viewLbl">String</span>
-      <div class="seg" role="group" aria-label="Quiz string">
-        <button data-qs="0">All</button><button data-qs="1">e</button><button data-qs="2">B</button><button data-qs="3">G</button><button data-qs="4">D</button><button data-qs="5">A</button><button data-qs="6">E</button>
-      </div>
-      <label class="chk mk"><input type="checkbox" id="quizHeat">Weak spots</label>
-      <button id="quizReset" class="mini">Reset stats</button>
-    </div>
-    <div class="findBar">
-      <label class="viewLbl" for="find">Find on neck</label>
-      <input id="find" type="text" placeholder="e.g. all the A's · thirds · b7 · naturals on the A string" autocomplete="off" spellcheck="false">
+    <div id="findBar" class="findBar" hidden>
+      <input id="find" type="text" aria-label="Find on neck" placeholder="all the A's · thirds · b7 · naturals on the A string" autocomplete="off" spellcheck="false">
       <button id="findGo">Show</button><button id="findClear">Clear</button>
       <span class="chips" aria-label="Examples">
         <button data-q="all the A's">All A's</button><button data-q="thirds">Thirds</button><button data-q="roots">Roots</button><button data-q="b7">b7</button><button data-q="A chord">A chord</button><button data-q="naturals">Naturals</button><button data-q="naturals on the low E string">Naturals, low E</button>
       </span>
       <div id="findOut" class="findOut" aria-live="polite"></div>
     </div>
-    <div id="neck" class="neckWrap"></div>
-    <div id="quizAnswers" class="quizAnswers" hidden>
-      <div id="qButtons" class="qButtons" role="group" aria-label="Answers"></div>
-      <button id="qShow">Show answer</button><button id="qNext">Next</button>
+    <div id="quizBar" class="quizBar" hidden>
+      <div class="seg" role="group" aria-label="Quiz type">
+        <button id="qtName" aria-pressed="true">Name the note</button><button id="qtFind" aria-pressed="false">Find the note</button>
+      </div>
+      <span class="lbl">Notes</span>
+      <div class="seg" role="group" aria-label="Quiz notes">
+        <button data-qn="nat">Naturals</button><button data-qn="all">All 12</button><button data-qn="key">In key</button>
+      </div>
+      <span class="lbl">String</span>
+      <div class="seg" role="group" aria-label="Quiz string">
+        <button data-qs="0">All</button><button data-qs="1">e</button><button data-qs="2">B</button><button data-qs="3">G</button><button data-qs="4">D</button><button data-qs="5">A</button><button data-qs="6">E</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="quizHeat">Weak spots</label>
+      <button id="quizReset" class="quiet">Reset stats</button>
     </div>
     <canvas id="tab" class="tab" aria-label="Scrolling tab"></canvas>
   </section>
 
-  <section class="transport">
+  <section class="transport" id="transport">
     <div class="group main">
       <button id="play" class="big" aria-pressed="false">Play</button>
-      <div class="seg" role="group" aria-label="Mode">
-        <button id="modePlay" aria-pressed="true">Timed</button><button id="modeStep" aria-pressed="false">Step</button><button id="modeQuiz" aria-pressed="false">Quiz</button>
-      </div>
-      <button id="prev" class="sm" title="Previous note (←)" aria-label="Previous note">◀</button>
-      <button id="next" class="sm" title="Next note (→ or Space)" aria-label="Next note">▶</button>
+      <button id="prev" class="sq" title="Previous note (←)" aria-label="Previous note">◀</button>
+      <button id="next" class="sq big" title="Next note (→ or Space)" aria-label="Next note">▶</button>
     </div>
-
     <div class="group tempo">
-      <button id="slower" class="sm" aria-label="Slower">−</button>
-      <label class="tempoLbl"><input id="bpm" type="range" min="30" max="200" step="1"><span><b id="bpmVal">70</b> bpm</span></label>
-      <button id="faster" class="sm" aria-label="Faster">+</button>
+      <button id="slower" class="sq" aria-label="Slower">−</button>
+      <label class="tempoLbl"><input id="bpm" type="range" min="30" max="200" step="1" aria-label="Tempo"><span><b id="bpmVal">70</b> bpm</span></label>
+      <button id="faster" class="sq" aria-label="Faster">+</button>
       <div class="seg" role="group" aria-label="Note value">
         <button id="nv8" aria-pressed="true">8ths</button><button id="nv4" aria-pressed="false">Quarters</button>
       </div>
     </div>
-
-    <div class="group toggles">
+    <div class="group">
       <label class="chk"><input type="checkbox" id="click">Click</label>
-      <label class="chk"><input type="checkbox" id="tone">Reference tone</label>
-      <label class="chk"><input type="checkbox" id="countIn">Count-in</label>
       <label class="chk"><input type="checkbox" id="loop">Loop</label>
-      <div class="seg" role="group" aria-label="Dot labels">
-        <button id="lblN" aria-pressed="true">Note names</button><button id="lblD" aria-pressed="false">Degrees</button>
+      <span class="loops" id="loopsWrap">Loops <b id="loops">0</b></span>
+    </div>
+    <details class="more">
+      <summary>More</summary>
+      <div class="moreBody">
+        <label class="chk"><input type="checkbox" id="countIn">Count-in</label>
+        <label class="chk"><input type="checkbox" id="tone">Reference tone</label>
+        <label class="vol">Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+        <span class="ladder"><label class="chk"><input type="checkbox" id="ladder">Speed up</label>
+        <span>+<input id="ladStep" type="number" min="1" max="20" aria-label="Bpm step"> bpm every <input id="ladEvery" type="number" min="1" max="20" aria-label="Loops per step"> loops, up to <input id="ladMax" type="number" min="40" max="220" aria-label="Top tempo"> bpm</span></span>
       </div>
-      <label class="vol">Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
-    </div>
-
-    <div class="group ladder">
-      <label class="chk"><input type="checkbox" id="ladder">Speed up</label>
-      <span>+<input id="ladStep" type="number" min="1" max="20"> bpm every <input id="ladEvery" type="number" min="1" max="20"> loops, up to <input id="ladMax" type="number" min="40" max="220"> bpm</span>
-      <span class="loops">Loops: <b id="loops">0</b></span>
-    </div>
+    </details>
   </section>
-
-  <p class="keys">Keys: <kbd>Space</kbd> play / stop (in Step mode: next note) · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>↑</kbd> <kbd>↓</kbd> tempo · Quiz: type the note (<kbd>G</kbd> <kbd>#</kbd>) or degree (<kbd>b</kbd> <kbd>3</kbd>), <kbd>Space</kbd> next</p>
 </main>
 
 <script type="module" src="js/main.js"></script>
