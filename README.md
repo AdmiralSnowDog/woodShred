@@ -33,6 +33,7 @@ Then open http://localhost:8080. Stop it with `docker compose down`.
 | Space | Play / stop. In Step mode: next note |
 | ← → | Previous / next note in Step mode |
 | ↑ ↓ | Tempo ±2 bpm |
+| M | Metronome on / off |
 
 ## Project layout
 

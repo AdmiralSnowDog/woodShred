@@ -657,6 +657,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft' && tag !== 'INPUT') { e.preventDefault(); step(-1); }
   else if (e.key === 'ArrowUp' && tag !== 'INPUT') { e.preventDefault(); setBpm(S.bpm + 2); }
   else if (e.key === 'ArrowDown' && tag !== 'INPUT') { e.preventDefault(); setBpm(S.bpm - 2); }
+  else if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) set('click', !S.click);   // metronome on/off
 });
 
 $('findGo').addEventListener('click', () => runQuery($('find').value));
