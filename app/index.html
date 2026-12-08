@@ -12,7 +12,44 @@
 </head>
 <body>
 <header class="top">
-  <h1>woodShred</h1>
+  <div class="brand">
+    <h1>woodShred</h1>
+    <!-- Logo: a leaning tin-roof woodshed with a picker on a crate out front.
+         The player is drawn in currentColor (the page ink), so he follows the theme. -->
+    <svg class="logo" viewBox="0 17 110 41.5" aria-hidden="true" focusable="false">
+      <line x1="2" y1="56.5" x2="108" y2="56.5" stroke="currentColor" stroke-opacity=".35" stroke-width="1.2"/>
+      <path d="M35 56 l1-4 l1 4 M93 56 l1.5-5 l1 5 M96.5 56 l1-3 l.8 3 M8 56 l1-3.5 l1 3.5" stroke="#6f7f3a" stroke-width="1" fill="none"/>
+      <polygon points="40,56 91,56 92,31 41,32" fill="#7a5644"/>
+      <path d="M46 32 L45 56 M51 32 L50 56 M56 32 L55 56 M61 31.8 L60 56 M66 31.7 L65 56 M71 31.6 L70 56 M76 31.5 L75 56 M81 31.4 L80 56 M86 31.3 L85 56" stroke="#4e3428" stroke-width=".9"/>
+      <polygon points="35,33.5 97,32 90,19 42,20" fill="#a5552f"/>
+      <path d="M45.4 20.2 L39.3 33.4 M48.7 20.1 L43.7 33.3 M52.1 20 L48 33.2 M55.4 19.9 L52.4 33.1 M58.8 19.9 L56.7 33 M62.2 19.8 L61 32.9 M65.5 19.7 L65.4 32.8 M68.9 19.6 L69.7 32.7 M72.2 19.5 L74.1 32.6 M75.6 19.4 L78.4 32.5 M79 19.3 L82.7 32.4 M82.3 19.2 L87.1 32.3 M85.7 19.1 L91.4 32.2" stroke="#7d3d20" stroke-width=".7"/>
+      <path d="M58 22 l7 -.2 l2 5.5 l-8 .8 z M80 25 l5 -.1 l1.5 4 l-6 .3 z" fill="#6e3418" opacity=".55"/>
+      <line x1="42" y1="20" x2="90" y2="19" stroke="#6e3418" stroke-width="1.4"/>
+      <polygon points="68,56 79,56 79.3,40 68.3,40.2" fill="#1f1510"/>
+      <polygon points="79,56 84,54.5 84.3,41.5 79.3,40" fill="#8c6650" stroke="#4e3428" stroke-width=".6"/>
+      <rect x="47" y="38" width="9" height="8" fill="#1f1510"/>
+      <rect x="47.6" y="38.6" width="3.6" height="3.3" fill="#e0a526" opacity=".85"/>
+      <path d="M51.5 38 V46 M47 42 H56" stroke="#8c6650" stroke-width=".8"/>
+      <rect x="15" y="48.5" width="13" height="7.5" fill="#8c6650" stroke="#4e3428" stroke-width=".6"/>
+      <line x1="15" y1="52.2" x2="28" y2="52.2" stroke="#4e3428" stroke-width=".6"/>
+      <path d="M20 46.5 L26 48.5 L25.5 55.5" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity=".8"/>
+      <ellipse cx="27.3" cy="56" rx="2.4" ry="1.05" fill="currentColor" opacity=".8"/>
+      <path d="M20.5 46 L28 47 L29.5 55.5" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <ellipse cx="31" cy="56" rx="2.6" ry="1.1" fill="currentColor"/>
+      <path d="M21 33 L20 45" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      <circle cx="18.5" cy="44.5" r="4.6" fill="#e0a526" stroke="#7a4e10" stroke-width=".6"/>
+      <circle cx="22.5" cy="41.2" r="3.4" fill="#e0a526" stroke="#7a4e10" stroke-width=".6"/>
+      <circle cx="18.5" cy="44.5" r="4" fill="#e0a526"/>
+      <circle cx="20.3" cy="43" r="1.1" fill="#3a2410"/>
+      <line x1="24.5" y1="39.6" x2="34" y2="33.5" stroke="#5a3a1a" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M33.4 34.2 L36.6 31.6 L37.4 32.6 L34.3 35.1 Z" fill="#5a3a1a"/>
+      <path d="M22.5 34 L26.5 38.5 L30.8 35.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="M19.5 34 L16.5 39.5 L20.5 43.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <circle cx="21" cy="29.5" r="3.2" fill="currentColor"/>
+      <ellipse cx="21" cy="27" rx="5.5" ry="1.1" fill="currentColor"/>
+      <path d="M18.2 27 L18.8 23.3 Q21 22.2 23.2 23.3 L23.8 27 Z" fill="currentColor"/>
+    </svg>
+  </div>
   <label class="fld"><span>Exercise</span><select id="exercise"></select></label>
   <label class="fld" id="patternWrap"><span>Pattern</span><select id="pattern"></select></label>
 </header>
