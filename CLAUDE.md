@@ -24,8 +24,9 @@ app/styles.css        theme tokens: --root red, --third blue, --fifth gold, --wo
 app/js/theory.js      pitch math (strings 1=high e .. 6=low E), KEYS, scaleSet/keyDegree, shape tables for E major, checkShapes()
 app/js/exercises.js   generators (upDown, rootToRoot, thirds, ROUTES across the neck, triad cycles, I-IV-V) + EXERCISES catalog
 app/js/audio.js       Engine: Web Audio lookahead scheduler; ticks of one note-unit drive both click and notes
-app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, map, bg (shape), shade, pin (string names), ghost (next 2), live; view = viewBox pan
+app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, inlays, sidedots, map, bg (shape), query, shade, pin (string names), ghost (next 2), live; view = viewBox pan
 app/js/tabstrip.js    canvas tab strip scrolling past a fixed playhead
+app/js/query.js       "Find on neck" grammar: parseQuery(text, keyRoot), checkQueries() self-test
 app/js/main.js        settings (localStorage key ft-settings), transport, keyboard, viewWindow(), rAF loop
 ```
 
@@ -47,9 +48,13 @@ Settings `view` (`full` | `follow` | `range`), `rangeFrom`, `rangeTo`, and `inla
 
 Setting `key` (default `'E'`, no picker yet) is the current key; read it through `keyRoot()` in main.js, never `KEYS.E` directly in UI code (exercise data in exercises.js is still written for E). Setting `noteMap`: `off` | `scale` | `all`. The map layer draws every fret 0..NECK_FRETS: key notes role-coloured relative to the event's root (so it follows the chord in I-IV-V), other degrees neutral pearl; notes outside the key as faint rings labelled by name or `keyDegree()` (b2 b3 #4 b6 b7). It skips spots the shape/background layer already draws, and with the map on the shape layer is drawn solid with an outline.
 
-Visibility ranking (keep it when restyling): live note > ghost rings > shape notes > map key notes > map notes outside the key.
+Visibility ranking (keep it when restyling): live note > ghost rings > query highlights > shape notes > map key notes > map notes outside the key. The white rim and halo are reserved for the live note.
 
 Note names are sharps only (`NAMES`): fine for E; flat keys will need per-key spelling.
+
+## Find on neck (query box)
+
+`query.js` is a small fixed grammar, no LLM/API. Order: spelled accidentals are normalised ("c sharp" -> c#, "flat 7" -> b7), string and fret limits are cut out, then a chord ("A chord", "chord tones of A"), naturals ("naturals", "natural notes", "whole notes"), a key ("in A major", "E major scale", "key of A"), and the remaining words must all be note names, degree words (`DEGREE_WORDS`) or `FILLER`; any other word makes it an error with examples, so it never guesses. "e string" = high e, "E string" = low E; a lone lowercase "a" is an article unless it's the whole query or "a's". "Thirds" means the 3rd degree (G# in E), not the interval pattern. Add phrasings in the tables and add a case to `CASES`; `checkQueries()` runs on load and logs `[query]` warnings. The query isn't saved between visits.
 
 ## Routes
 

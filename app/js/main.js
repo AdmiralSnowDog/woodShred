@@ -4,6 +4,7 @@ import { EXERCISES, PATTERNS, checkRoutes } from './exercises.js';
 import { Engine } from './audio.js';
 import { Fretboard, ROLE_COLOR, NECK_FRETS } from './fretboard.js';
 import { TabStrip } from './tabstrip.js';
+import { parseQuery, checkQueries } from './query.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = { ex: 'scale-D', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
@@ -16,6 +17,7 @@ const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)
 // Shape data self-check: edit mistakes in theory.js show up here.
 for (const p of checkShapes()) console.warn('[shapes]', p);
 for (const p of checkRoutes()) console.warn('[routes]', p);
+for (const p of checkQueries()) console.warn('[query]', p);
 
 const eng = new Engine(), fb = new Fretboard($('neck')), tab = new TabStrip($('tab'));
 let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = null, shownMap = null, loops = 0, stepPos = 0;
@@ -96,6 +98,34 @@ function mapNotes(e, taken) {
       : { s, f, inKey, role: 'o', label: S.labels === 'n' ? NAMES[p] : keyDegree(p, key) });
   }
   return out;
+}
+
+// ---- Find on neck ----
+// The current query (not saved between visits). Highlights every matching fret.
+let query = null;
+function renderQuery() {
+  const out = $('findOut');
+  if (!query) { fb.setQuery([]); out.textContent = ''; out.classList.remove('err'); return; }
+  if (query.error) { fb.setQuery([]); out.textContent = query.error; out.classList.add('err'); return; }
+  const notes = [], where = {};
+  for (let s = 1; s <= 6; s++) for (let f = 0; f <= NECK_FRETS; f++) {
+    const p = pc(s, f);
+    if (!query.pcs.has(p) || (query.strings && !query.strings.has(s)) || f < query.fmin || f > query.fmax) continue;
+    const role = chordRole(p, query.roleRoot);
+    const label = S.labels === 'n' ? NAMES[p] : query.chord ? (ROLE_LABEL[role] || query.degreeLabel(p)) : query.degreeLabel(p);
+    notes.push({ s, f, role, label });
+    (where[s] = where[s] || []).push(f);
+  }
+  fb.setQuery(notes);
+  const STR = ['', 'e', 'B', 'G', 'D', 'A', 'E'];
+  const list = [6, 5, 4, 3, 2, 1].filter(s => where[s]).map(s => `${STR[s]} ${where[s].join(', ')}`).join(' · ');
+  out.classList.remove('err');
+  out.textContent = notes.length ? `${query.describe}: ${notes.length} place${notes.length > 1 ? 's' : ''} · ${list}` : `${query.describe}: none in that range.`;
+}
+function runQuery(text) {
+  text = text.trim();
+  query = text ? parseQuery(text, keyRoot()) : null;
+  renderQuery();
 }
 
 function show(i) {
@@ -226,6 +256,7 @@ function syncUI() {
   setBpm(S.bpm);
   ['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).checked = S[k]);
   fb.setMarkers(S.inlays, S.sideDots);
+  if (query && !query.error) renderQuery();   // labels follow Note names / Degrees
   $('volume').value = S.volume;
   $('ladStep').value = S.ladStep; $('ladEvery').value = S.ladEvery; $('ladMax').value = S.ladMax;
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
@@ -285,6 +316,14 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowUp' && tag !== 'INPUT') { e.preventDefault(); setBpm(S.bpm + 2); }
   else if (e.key === 'ArrowDown' && tag !== 'INPUT') { e.preventDefault(); setBpm(S.bpm - 2); }
 });
+
+$('findGo').addEventListener('click', () => runQuery($('find').value));
+$('findClear').addEventListener('click', () => { $('find').value = ''; runQuery(''); });
+$('find').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); runQuery($('find').value); }
+  else if (e.key === 'Escape') { $('find').value = ''; runQuery(''); }
+});
+document.querySelectorAll('.chips button').forEach(b => b.addEventListener('click', () => { $('find').value = b.dataset.q; runQuery(b.dataset.q); }));
 
 fillSelects();
 $('rangeFrom').max = $('rangeTo').max = NECK_FRETS;

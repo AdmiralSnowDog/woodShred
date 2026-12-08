@@ -41,6 +41,12 @@ main{padding:14px max(3vw,14px) 28px;max-width:1500px;margin:0 auto}
 .viewBar .seg button{min-height:36px;padding:0 12px;font-size:14px}
 .rangeWrap{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:14px}.rangeWrap[hidden]{display:none}
 .rangeWrap input{width:4em;min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.findBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 6px 8px}
+.findBar input{flex:1 1 240px;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.findBar>button{min-height:36px;padding:0 12px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:30px;padding:0 10px;font-size:13px;font-weight:500;border-radius:999px}
+.findOut{flex-basis:100%;font-size:14px;color:var(--mut);min-height:1.5em}.findOut.err{color:var(--root)}
 .neckWrap{overflow-x:auto;--neck-h:clamp(220px,30vw,380px)}
 .neckWrap.zoom{overflow:hidden}
 .neckWrap.zoom .neck{min-width:0;height:var(--neck-h)}

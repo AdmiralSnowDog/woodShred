@@ -80,6 +80,15 @@
       <label class="chk mk"><input type="checkbox" id="sideDots">Side dots</label>
       <label class="chk mk"><input type="checkbox" id="inlays">Inlays</label>
     </div>
+    <div class="findBar">
+      <label class="viewLbl" for="find">Find on neck</label>
+      <input id="find" type="text" placeholder="e.g. all the A's · thirds · b7 · naturals on the A string" autocomplete="off" spellcheck="false">
+      <button id="findGo">Show</button><button id="findClear">Clear</button>
+      <span class="chips" aria-label="Examples">
+        <button data-q="all the A's">All A's</button><button data-q="thirds">Thirds</button><button data-q="roots">Roots</button><button data-q="b7">b7</button><button data-q="A chord">A chord</button><button data-q="naturals">Naturals</button><button data-q="naturals on the low E string">Naturals, low E</button>
+      </span>
+      <div id="findOut" class="findOut" aria-live="polite"></div>
+    </div>
     <div id="neck" class="neckWrap"></div>
     <canvas id="tab" class="tab" aria-label="Scrolling tab"></canvas>
   </section>

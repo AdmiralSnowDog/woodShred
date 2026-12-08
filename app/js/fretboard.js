@@ -1,7 +1,8 @@
 // SVG fretboard. Layers, bottom to top: shape band, neck, note map, background
-// (shape) notes, range shade, pinned string names, ghost rings (next 2), live notes.
-// Visibility ranking, most to least: live > ghosts > shape notes > map key notes >
-// map notes outside the key. Keep it that way when restyling.
+// (shape) notes, query highlights, range shade, pinned string names, ghost rings
+// (next 2), live notes.
+// Visibility ranking, most to least: live > ghosts > query highlights > shape notes >
+// map key notes > map notes outside the key. Keep it that way when restyling.
 // The whole neck is always drawn; the view (Full / Follow / Range) only moves the
 // viewBox, so panning never redraws notes.
 export const NECK_FRETS = 22;           // change to 24 for a 24-fret neck
@@ -45,14 +46,14 @@ export class Fretboard {
       o += `<line x1="${L - 44}" x2="${L + FRETS * W}" y1="${Y(s)}" y2="${Y(s)}" stroke="#d9d1c1" stroke-width="${0.9 + s * 0.32}"/>`;
     for (let f = 0; f <= FRETS; f++)
       o += `<text x="${X(f)}" y="${HEIGHT - 10}" text-anchor="middle" font-size="12.5" fill="currentColor" opacity="${BOLD.has(f) ? .9 : .45}">${f}</text>`;
-    o += `<g class="map"></g><g class="bg"></g><g class="shade"></g>`;
+    o += `<g class="map"></g><g class="bg"></g><g class="query"></g><g class="shade"></g>`;
     // String names stay on the left edge of the view while the neck pans under them.
     o += `<g class="pin"><rect x="0" y="${T - 16}" width="${PIN - 4}" height="${5 * G + 32}" fill="var(--panel)" opacity=".92"/>` +
       ['e', 'B', 'G', 'D', 'A', 'E'].map((n, i) => `<text x="10" y="${Y(i + 1) + 4}" font-size="12" fill="currentColor" opacity=".6">${n}</text>`).join('') + `</g>`;
     o += `<g class="ghost"></g><g class="live"></g></svg>`;
     el.innerHTML = o;
     this.svg = el.querySelector('svg');
-    for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
+    for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'query', 'shade', 'pin', 'ghost', 'live']) this[k] = el.querySelector('.' + k);
 
     // View state: current and target viewBox x/width, in SVG units.
     this.vx = 0; this.vw = WIDTH; this.win = null; this.snapNext = true;
@@ -130,6 +131,17 @@ export class Fretboard {
         `<text x="${X(n.f)}" y="${Y(n.s) + 3.2}" text-anchor="middle" font-size="8.5" font-weight="600" fill="${n.role === 'o' ? '#f4efe6' : ROLE_TEXT[n.role]}" opacity=".9">${n.label}</text>`
       : `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="7.5" fill="none" stroke="#efe6d6" stroke-opacity=".22"/>` +
         `<text x="${X(n.f)}" y="${Y(n.s) + 3}" text-anchor="middle" font-size="8" fill="#efe6d6" opacity=".5">${n.label}</text>`
+    ).join('');
+  }
+
+  // Query highlights ("Find on neck"): [{s,f,role,label}]. A solid role-coloured dot
+  // inside a ring of the same colour: clearly marked, but no white rim or halo,
+  // which stay reserved for the live note.
+  setQuery(notes) {
+    this.query.innerHTML = notes.map(n =>
+      `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="13.5" fill="none" stroke="${ROLE_COLOR[n.role]}" stroke-width="2.6"/>` +
+      `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="10" fill="${ROLE_COLOR[n.role]}"/>` +
+      `<text x="${X(n.f)}" y="${Y(n.s) + 3.8}" text-anchor="middle" font-size="${n.label.length > 1 ? 9 : 10.5}" font-weight="700" fill="${ROLE_TEXT[n.role]}">${n.label}</text>`
     ).join('');
   }
 
