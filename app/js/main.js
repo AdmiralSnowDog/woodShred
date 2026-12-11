@@ -1,5 +1,5 @@
 // UI wiring: settings, transport, keyboard, and the animation loop.
-import { KEYS, KEY_NAME, SCALES, MINOR_KEYS, tonics, tonicName, pc, midi, degree, chordRole, roleLabel, shapeAt, shapeNotes, checkShapes, scaleSet, keyDegree, spell, plainName } from './theory.js';
+import { KEYS, SCALES, MINOR_KEYS, tonics, tonicName, pc, midi, chordRole, roleLabel, shapeAt, shapeNotes, checkShapes, scaleSet, keyDegree, spell, plainName } from './theory.js';
 import { exercisesFor, PATTERNS, checkRoutes, checkTriads } from './exercises.js';
 import { Engine } from './audio.js';
 import { Fretboard, ROLE_COLOR, NECK_FRETS } from './fretboard.js';
@@ -32,18 +32,18 @@ let ex, events = [], running = false, stepIdx = 0, shownIdx = null, shownBg = nu
 if (!(S.scale in SCALES)) S.scale = 'major';
 if (!(S.key in tonics(S.scale))) S.key = tonicName(KEYS[S.key] ?? MINOR_KEYS[S.key] ?? KEYS.E, S.scale);
 const keyRoot = () => tonics(S.scale)[S.key];   // the current tonic, a pitch class
-const keyTitle = () => `${S.key} ${SCALES[S.scale].short}`;   // "E major", "C# minor"
+const keyTitle = () => `${S.key} ${SCALES[S.scale].name}`;   // "E major", "C# minor", "A blues"
 const nm = p => spell(p, keyRoot(), S.scale);   // a note name spelled for the key
 let EXS = exercisesFor(keyRoot(), S.scale);   // the catalog in the current key and scale
 
-const ROLE_NAME = { r: 'Root', t: '3rd', f: '5th' };
+const ROLE_NAME = { r: 'Root', t: '3rd', f: '5th', b: 'Blue note' };
 const roleName = (r, minor) => r === 't' && minor ? 'Minor 3rd' : ROLE_NAME[r];
-const roleOf = (e, n) => chordRole(pc(n.s, n.f), e.root, e.minor);
+const roleOf = (e, n) => chordRole(pc(n.s, n.f), e.root, e.minor, e.blue);
 const isChordEx = () => ex.kind !== 'scale';
 function labelOf(e, n) {
   const p = pc(n.s, n.f);
   if (S.labels === 'n') return nm(p);
-  return isChordEx() ? (roleLabel(chordRole(p, e.root, e.minor), e.minor) || degree(p, e.root)) : keyDegree(p, keyRoot());
+  return isChordEx() ? (roleLabel(chordRole(p, e.root, e.minor, e.blue), e.minor) || keyDegree(p, e.root, S.scale)) : keyDegree(p, keyRoot(), S.scale);
 }
 const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n), shift: !!e.shift });
 
@@ -108,8 +108,9 @@ function mapNotes(e, taken) {
     if (taken.has(s + ':' + f)) continue;
     const p = pc(s, f), inKey = scale.has(p), n = { s, f };
     if (!inKey && S.noteMap !== 'all') continue;
-    out.push(inKey ? { ...decorate(e, n), inKey }
-      : { s, f, inKey, role: 'o', label: S.labels === 'n' ? nm(p) : keyDegree(p, key) });
+    // Blues: the map shows the blue note violet even under a triad exercise.
+    out.push(inKey ? { ...decorate(SCALES[S.scale].blue ? { ...e, blue: true } : e, n), inKey }
+      : { s, f, inKey, role: 'o', label: S.labels === 'n' ? nm(p) : keyDegree(p, key, S.scale) });
   }
   return out;
 }
@@ -132,7 +133,7 @@ function renderQuery() {
   for (let s = 1; s <= 6; s++) for (let f = 0; f <= NECK_FRETS; f++) {
     const p = pc(s, f);
     if (!query.pcs.has(p) || (query.strings && !query.strings.has(s)) || f < query.fmin || f > query.fmax) continue;
-    const role = chordRole(p, query.roleRoot, query.minor);
+    const role = chordRole(p, query.roleRoot, query.minor, query.blue);
     const label = S.labels === 'n' ? query.name(p) : query.chord ? (roleLabel(role, query.minor) || query.degreeLabel(p)) : query.degreeLabel(p);
     notes.push({ s, f, role, label });
     (where[s] = where[s] || []).push(f);
@@ -178,11 +179,13 @@ function show(i) {
   const roleEl = $('nowRole');
   roleEl.dataset.r = r;
   roleEl.textContent = i < 0 ? '' : r === 'chord' ? 'Chord' :
-    (roleName(r, shownEv.minor) || (isChordEx() ? '' : 'Degree ' + keyDegree(pc(shownEv.notes[0].s, shownEv.notes[0].f), keyRoot())));
+    (roleName(r, shownEv.minor) || (isChordEx() ? '' : 'Degree ' + keyDegree(pc(shownEv.notes[0].s, shownEv.notes[0].f), keyRoot(), S.scale)));
   const sh = shownEv.shape && shapeAt(shownEv.shape);
   $('nowLabel').textContent = shownEv.label || (sh ? `${sh.label} · frets ${sh.a}–${sh.b}` : ex.title);
-  // Minor plays its relative major's shapes: say which, so the two keys bind together.
-  const rel = SCALES[S.scale].rel, relNote = rel ? `Same shapes as ${KEY_NAME[(keyRoot() + rel) % 12]} major` : '';
+  // Minor plays its relative major's shapes (pentatonic: the twin pentatonic's boxes): say
+  // which, so the two keys bind together.
+  const twin = sh && SCALES[S.scale].twin, tk = twin && (keyRoot() + twin[1]) % 12;
+  const relNote = twin ? `Same shapes as ${tonicName(tk, twin[0])} ${SCALES[twin[0]].name}` : '';
   $('nowSource').textContent = sh ? [relNote, sh.source].filter(Boolean).join(' · ') : '';
   const nx = ghosts[0] ? ghosts[0].map(n => nm(pc(n.s, n.f))).join(' ') : '';
   $('nowNext').textContent = i < 0 ? names.join(' ') : nx;
@@ -276,7 +279,7 @@ async function fillDevices() {
 }
 const outName = () => S.outDevice ? $('outDevice').selectedOptions[0]?.textContent || 'the chosen output' : 'the system default output';
 function drawHeard(r, e) {
-  const m = r.stable, match = matches(m, e), lbl = p => S.labels === 'n' ? nm(p) : keyDegree(p, keyRoot());
+  const m = r.stable, match = matches(m, e), lbl = p => S.labels === 'n' ? nm(p) : keyDegree(p, keyRoot(), S.scale);
   const key = [m, match, S.key, S.labels].join('|');
   if (key === heardKey) return;
   heardKey = key;
@@ -349,7 +352,7 @@ document.body.append(probe);
 function css(name) { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; }
 let colors = {}, ink = '', muted = '', line = '';
 function readColors() {
-  colors = { r: css('--root'), t: css('--third'), f: css('--fifth'), o: css('--pearl') };
+  colors = { r: css('--root'), t: css('--third'), f: css('--fifth'), b: css('--blue'), o: css('--pearl') };
   ink = css('--ink'); muted = css('--mut'); line = css('--line');
 }
 readColors();
@@ -367,7 +370,7 @@ const quizKind = () => S.labels === 'n' ? 'n' : 'd';
 const quizScope = () => S.view === 'range' ? [S.rangeFrom, S.rangeTo] : [0, NECK_FRETS];
 // Quiz note names: spelled for the key when the quiz is In key, otherwise the key's plain sharps or flats.
 const quizName = p => S.quizNotes === 'key' ? nm(p) : plainName(p, keyRoot(), S.scale);
-const askLabel = p => S.labels === 'n' ? quizName(p) : keyDegree(p, keyRoot());
+const askLabel = p => S.labels === 'n' ? quizName(p) : keyDegree(p, keyRoot(), S.scale);
 const heatColor = w => w < 0.2 ? '#3a9a5b' : w < 0.45 ? '#9bb04a' : w < 0.7 ? '#e0a526' : '#d9412b';
 
 function enterQuiz() {
@@ -609,6 +612,7 @@ $('key').addEventListener('change', e => {
 $('scale').addEventListener('change', e => {
   const tonic = keyRoot();
   S.scale = e.target.value; S.key = tonicName(tonic, S.scale); EXS = exercisesFor(tonic, S.scale); fillSelects();
+  if (!EXS.some(x => x.id === S.ex)) S.ex = EXS[0].id;   // e.g. a major shape -> the first box
   set('scale', S.scale, true);
   if (query) runQuery($('find').value);
 });

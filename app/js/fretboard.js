@@ -9,8 +9,8 @@ export const NECK_FRETS = 22;           // change to 24 for a 24-fret neck
 const FRETS = NECK_FRETS, L = 70, W = 56, T = 44, G = 30, R = 16;
 const WIDTH = L + FRETS * W + R, HEIGHT = T + 5 * G + 42;
 const PIN = 30;                          // room kept clear for the pinned string names
-export const ROLE_COLOR = { r: 'var(--root)', t: 'var(--third)', f: 'var(--fifth)', o: 'var(--pearl)' };
-const ROLE_TEXT = { r: '#fff', t: '#fff', f: '#2a1c00', o: '#2b1d17' };
+export const ROLE_COLOR = { r: 'var(--root)', t: 'var(--third)', f: 'var(--fifth)', b: 'var(--blue)', o: 'var(--pearl)' };
+const ROLE_TEXT = { r: '#fff', t: '#fff', f: '#2a1c00', b: '#fff', o: '#2b1d17' };
 
 const X = f => f === 0 ? L - 28 : L + (f - 0.5) * W;
 const Y = s => T + (s - 1) * G;

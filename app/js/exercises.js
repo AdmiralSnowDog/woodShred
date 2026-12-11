@@ -2,9 +2,10 @@
 // `units` counts in the chosen note value (1 unit = one 8th note by default).
 // Data is written in E major; exercisesFor(key, scale) slides it into any key. Natural minor
 // plays its relative major's shapes (E minor = G major's) with the tonic as the root;
-// `minor: true` on an event makes the b3 take the 3rd's colour.
+// `minor: true` on an event makes the b3 take the 3rd's colour. Pentatonic and blues play
+// the five boxes (written in E minor pentatonic); `blue: true` colours the blues b5.
 // To add homework, add an entry to exercisesFor() below or write a new generator.
-import { SHAPES, KEYS, SCALES, MINOR_KEYS, TOP_FRET, shapeAt, shapeId, shapesForKey, shapeNotes, midi, spell, tonicName } from './theory.js';
+import { SHAPES, KEYS, SCALES, MINOR_KEYS, TOP_FRET, shapeAt, shapeId, scaleShapes, shapeNotes, midi, spell, tonicName } from './theory.js';
 
 const E = KEYS.E;
 const ev = (notes, units, extra = {}) => ({ notes, units, root: E, ...extra });
@@ -34,8 +35,8 @@ export const PATTERNS = {
   thirds: { label: 'In 3rds',                   fn: thirds }
 };
 
-function scaleEvents(id, pattern, key = E, minor = false) {
-  return PATTERNS[pattern].fn(shapeNotes(id), key).map(n => ev([n], 1, { shape: id, root: key, minor }));
+function scaleEvents(id, pattern, key = E, minor = false, blue = false) {
+  return PATTERNS[pattern].fn(shapeNotes(id), key).map(n => ev([n], 1, { shape: id, root: key, minor, ...(blue ? { blue } : {}) }));
 }
 
 // ---- Across the neck ------------------------------------------------------
@@ -189,24 +190,27 @@ export function checkTriads() {
 const fretsOf = id => `frets ${shapeAt(id).a}–${shapeAt(id).b}`;
 const span = fr => `frets ${Math.min(...fr)}–${Math.max(...fr)}`;
 export function exercisesFor(key = E, scale = 'major') {
-  const sc = SCALES[scale] || SCALES.major, maj = (key + sc.rel) % 12, minor = sc.minor;
-  const kn = tonicName(key, scale), group = `${kn} ${sc.label.toLowerCase()} scale`, { cycle, variants } = shapesForKey(maj);
+  const sc = SCALES[scale] || SCALES.major, minor = sc.minor, boxes = sc.family !== 'major';
+  const kn = tonicName(key, scale), group = `${kn} ${sc.label.toLowerCase()} scale`, { cycle, variants } = scaleShapes(key, scale);
   const ivs = [0, 5, 7, 0].map(i => spell((key + i) % 12, key)).join('-');
-  const scaleEx = id => ({ id: 'scale-' + shapeAt(id).table, kind: 'scale', group, title: `${shapeAt(id).label} · ${fretsOf(id)}`,
-    usesPattern: true, build: p => scaleEvents(id, p, key, minor) });
-  const oct = routeInKey(ROUTES.e3, maj, key).octaves;
+  // A box keeps its id across minor pentatonic, blues and major pentatonic ('Dmb', 'DmM' -> 'scale-Dm').
+  const scaleEx = id => ({ id: 'scale-' + shapeAt(id).table.replace(/[bM]$/, ''), kind: 'scale', group, title: `${shapeAt(id).label} · ${fretsOf(id)}`,
+    usesPattern: true, build: p => scaleEvents(id, p, key, minor, !!sc.blue) });
+  // Across the neck: the major shapes' route (natural minor: the relative major's, tonic to tonic).
+  // The boxes have no route yet.
+  const maj = (key + sc.shapeAt) % 12, oct = boxes ? 0 : routeInKey(ROUTES.e3, maj, key).octaves;
   const progs = Object.keys(PROGS).map(pk => ({ pk, fr: progIn(pk, key).flatMap(x => x[2]) })).sort((x, y) => Math.min(...x.fr) - Math.min(...y.fr));
   return [
     ...cycle.map(scaleEx),
-    { id: 'scale-all', kind: 'scale', group, title: 'All five shapes, in order', usesPattern: true,
-      build: p => cycle.flatMap(id => scaleEvents(id, p, key, minor)) },
-    { id: 'neck-e3', kind: 'scale', group, title: `Across the neck: ${oct} octaves, all shapes`,
-      build: () => routeEvents('e3', maj, key) },
+    { id: 'scale-all', kind: 'scale', group, title: `All five ${boxes ? 'boxes' : 'shapes'}, in order`, usesPattern: true,
+      build: p => cycle.flatMap(id => scaleEvents(id, p, key, minor, !!sc.blue)) },
+    ...(boxes ? [] : [{ id: 'neck-e3', kind: 'scale', group, title: `Across the neck: ${oct} octaves, all shapes`,
+      build: () => routeEvents('e3', maj, key) }]),
     // Optional variants (e.g. the open-string E shape): own exercise, not in the cycle above.
     ...variants.map(scaleEx),
     ...Object.entries(CYCLES).map(([ck, c]) => ({ id: 'tri-' + ck, kind: 'triad', group: 'Triads',
       title: `${spell(key, key, scale)}${minor ? ' minor' : ''} triad cycle on ${c.label}`, build: () => cycleEvents(ck, key, scale) })),
-    // I-IV-V: major keys only for now.
+    // I-IV-V: major keys only (major scale and major pentatonic).
     ...(minor ? [] : progs.map(({ pk, fr }) => ({ id: 'prog-' + pk, kind: 'triad', group: 'I-IV-V', title: `${ivs}, ${span(fr)}`,
       build: () => progEvents(pk, key) })))
   ];
