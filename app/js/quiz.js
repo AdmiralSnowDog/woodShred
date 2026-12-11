@@ -12,7 +12,7 @@ export const QUIZ_TYPES = { name: 'Name the note', find: 'Find the note' };
 export const NOTE_SETS = {
   nat: { label: 'Naturals', pcs: [0, 2, 4, 5, 7, 9, 11] },
   all: { label: 'All 12', pcs: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
-  key: { label: 'In key', pcs: null }      // the current key's scale
+  key: { label: 'In key', pcs: null }      // the current key's scale (major or minor)
 };
 // Degree answers, indexed by semitones above the key root.
 export const DEGREE_ANSWERS = ['1', 'b2', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7'];
@@ -25,8 +25,8 @@ export function noteFromText(t) {
 }
 
 // Every spot in scope whose note is in the chosen set. string 0 = all strings.
-export function quizSpots({ string = 0, fmin = 0, fmax = 12, notes = 'nat', key = 4 }) {
-  const set = new Set(notes === 'key' ? [...scaleSet(key)] : NOTE_SETS[notes].pcs);
+export function quizSpots({ string = 0, fmin = 0, fmax = 12, notes = 'nat', key = 4, scale = 'major' }) {
+  const set = new Set(notes === 'key' ? [...scaleSet(key, scale)] : NOTE_SETS[notes].pcs);
   const out = [];
   for (let s = 1; s <= 6; s++) if (!string || s === string)
     for (let f = fmin; f <= fmax; f++) if (set.has(pc(s, f))) out.push({ s, f });

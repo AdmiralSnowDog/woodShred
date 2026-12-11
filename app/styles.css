@@ -19,7 +19,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .fld{display:grid;gap:2px;font-size:13px;color:var(--mut)}
 .fld select{min-height:var(--h);font-size:16px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-width:200px}
 .fld[hidden]{display:none}
-.fld.fldKey select{min-width:0;width:auto}
+.fld.fldKey select,.fld.fldScale select{min-width:0;width:auto}
 .topRight{display:flex;align-items:center;gap:10px;margin-left:auto}
 .modes button{min-height:var(--h);padding:0 16px;font-size:16px}
 
@@ -139,5 +139,5 @@ kbd{font:600 12px Barlow,sans-serif;border:1px solid var(--line);border-bottom-w
 
 @media(max-width:700px){
   .now{grid-template-columns:1fr auto}.nowSide{grid-column:1/-1;order:3}
-  h1{font-size:24px}.brand{width:100%}.logo{height:40px}.fld select{min-width:0;width:100%}.fld{flex:1 1 200px}.fld.fldKey{flex:0 0 auto}.fld.fldKey select{width:auto}.topRight{margin-left:0;width:100%;justify-content:space-between}.toolsEnd{margin-left:0}
+  h1{font-size:24px}.brand{width:100%}.logo{height:40px}.fld select{min-width:0;width:100%}.fld{flex:1 1 200px}.fld.fldKey,.fld.fldScale{flex:0 0 auto}.fld.fldKey select,.fld.fldScale select{width:auto}.topRight{margin-left:0;width:100%;justify-content:space-between}.toolsEnd{margin-left:0}
 }

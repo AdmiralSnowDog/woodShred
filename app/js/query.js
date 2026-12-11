@@ -1,13 +1,14 @@
 // "Find on neck" query box: turns a short phrase into notes to highlight.
 // A small fixed grammar, no AI: string/fret limits are cut out first, then a
-// chord, then a key ("in A major"), then the remaining words must all be note
+// chord, then a key ("in A major", "A minor"), then the remaining words must all be note
 // names, degree words or filler. Anything else is an error with suggestions,
 // so the box never guesses. Add phrasings by extending the tables below.
-import { KEY_NAME, scaleSet, keyDegree, spell, triadSpelling } from './theory.js';
+import { SCALES, tonicName, scaleSet, scaleNames, keyDegree, spell, triadSpelling } from './theory.js';
 
 const LETTER = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
-// Degree words -> semitones above the key root.
+// Degree words -> semitones above the key root, as in a major key. In a minor key the plain
+// numbers count in the minor scale ("thirds" in E minor = G); b3, #4 etc. stay as written.
 const DEGREE_WORDS = {};
 [[0, 'root roots tonic tonics 1 1st first firsts one ones'],
  [2, '2 2nd 2nds second seconds two twos'],
@@ -18,6 +19,7 @@ const DEGREE_WORDS = {};
  [11, '7 7th 7ths seventh sevenths seven sevens'],
  [1, 'b2'], [3, 'b3'], [6, '#4 b5'], [8, 'b6 #5'], [10, 'b7']
 ].forEach(([semi, words]) => words.split(' ').forEach(w => DEGREE_WORDS[w] = semi));
+const MAJOR_IVS = [0, 2, 4, 5, 7, 9, 11];
 const DEGREE_NAME = { 0: 'root', 1: 'b2', 2: '2nd', 3: 'b3', 4: '3rd', 5: '4th', 6: '#4', 7: '5th', 8: 'b6', 9: '6th', 10: 'b7', 11: '7th' };
 const FLAT_SHARP_NUM = { second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
 
@@ -30,8 +32,8 @@ export const EXAMPLES = ["all the A's", 'thirds', 'b7', 'A chord', 'naturals on 
 const pcOf = (letter, acc) => (LETTER[letter.toLowerCase()] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0) + 12) % 12;
 const STRING_NAME = ['', 'high e', 'B', 'G', 'D', 'A', 'low E'];
 
-// Returns {pcs, roleRoot, keyRoot, chord, strings, fmin, fmax, describe} or {error}.
-export function parseQuery(input, defaultKey) {
+// Returns {pcs, roleRoot, keyRoot, chord, minor, strings, fmin, fmax, describe, name, degreeLabel} or {error}.
+export function parseQuery(input, defaultKey, defaultScale = 'major') {
   let t = ' ' + input.replace(/♯/g, '#').replace(/♭/g, 'b').replace(/[?!.]/g, ' ').replace(/’/g, "'") + ' ';
   let strings = null, fmin = 0, fmax = Infinity;
   const cut = (re, fn) => { t = t.replace(re, (...m) => { fn(...m); return ' '; }); };
@@ -66,22 +68,22 @@ export function parseQuery(input, defaultKey) {
   cut(new RegExp(`\\b(?:at\\s+)?(?:the\\s+)?(?:fret\\s+(\\d+)|(\\d+)${ord}\\s+fret)\\b`, 'gi'),
     (m, a, b) => { fmin = fmax = +(a || b); });
 
-  if (/\bminor\b/i.test(t)) return { error: 'Only major keys for now. Try "thirds" or "b3".' };
-
-  // Chords: "A chord", "B major triad", "chord tones of A".
-  let chord = null, chordName = null;
-  cut(/\bchord\s+tones\s+(?:of|in)\s+(?:an?\s+)?([a-g])([#b])?(?:\s+major)?(?:\s+chord)?\b/gi, (m, l, a) => { chord = pcOf(l, a); chordName = l.toUpperCase() + (a || ''); });
-  cut(/\b([a-g])([#b])?\s+(?:major\s+)?(?:chord|triad)s?\b/gi, (m, l, a) => { chord = pcOf(l, a); chordName = l.toUpperCase() + (a || ''); });
+  // Chords: "A chord", "B major triad", "Am chord", "C# minor triad", "chord tones of A minor".
+  let chord = null, chordName = null, chordMinor = false;
+  const setChord = (l, a, q) => { chord = pcOf(l, a); chordName = l.toUpperCase() + (a || ''); chordMinor = !!q && /^m(in|$)/i.test(q.trim()); };
+  cut(/\bchord\s+tones\s+(?:of|in)\s+(?:an?\s+)?([a-g])([#b])?(m\b|\s+major|\s+minor)?(?:\s+chord)?\b/gi, (m, l, a, q) => setChord(l, a, q));
+  cut(/\b([a-g])([#b])?(m\s+|\s+major\s+|\s+minor\s+|\s+)(?:chord|triad)s?\b/gi, (m, l, a, q) => setChord(l, a, q));
 
   // Natural notes (A B C D E F G, no sharps or flats). "Whole notes" is accepted too,
   // though strictly that's a note length.
   let naturals = false;
   cut(/\b(?:natural|whole)\s+notes?\b|\bnaturals\b/gi, () => naturals = true);
 
-  // Key: "in A major", "A major scale", "key of A".
-  let keyRoot = defaultKey, wholeScale = false;
-  cut(/\b(?:in\s+|of\s+)?(?:the\s+)?(?:key\s+of\s+)?([a-g])([#b])?\s+major(\s+scale)?\b/gi, (m, l, a, sc) => { keyRoot = pcOf(l, a); if (sc) wholeScale = true; });
-  cut(/\b(?:in\s+|of\s+)?(?:the\s+)?key\s+of\s+([a-g])([#b])?\b/gi, (m, l, a) => keyRoot = pcOf(l, a));
+  // Key: "in A major", "A major scale", "key of A", "in C# minor", "E natural minor scale".
+  let keyRoot = defaultKey, keyScale = SCALES[defaultScale] ? defaultScale : 'major', wholeScale = false;
+  cut(/\b(?:in\s+|of\s+)?(?:the\s+)?(?:key\s+of\s+)?([a-g])([#b])?\s+(major|(?:natural\s+)?minor)(\s+scale)?\b/gi, (m, l, a, q, sc) => {
+    keyRoot = pcOf(l, a); keyScale = /minor/i.test(q) ? 'minor' : 'major'; if (sc) wholeScale = true; });
+  cut(/\b(?:in\s+|of\s+)?(?:the\s+)?key\s+of\s+([a-g])([#b])?\b/gi, (m, l, a) => { keyRoot = pcOf(l, a); keyScale = 'major'; });
   cut(/\b(?:the\s+)?(?:scale|key)(?:\s+notes?)?\b/gi, () => wholeScale = true);
 
   // What's left: note names, degree words, filler.
@@ -90,7 +92,10 @@ export function parseQuery(input, defaultKey) {
   words.forEach(raw => {
     const w = raw.replace(/'s$/i, '').replace(/^(\d+)s$/, '$1');
     const lw = w.toLowerCase();
-    if (lw in DEGREE_WORDS) { const p = (keyRoot + DEGREE_WORDS[lw]) % 12; pcs.add(p); degrees.push(DEGREE_WORDS[lw]); return; }
+    if (lw in DEGREE_WORDS) {
+      const maj = DEGREE_WORDS[lw], n = MAJOR_IVS.indexOf(maj), d = /^[#b]/.test(lw) || n < 0 ? maj : SCALES[keyScale].ivs[n];
+      pcs.add((keyRoot + d) % 12); degrees.push(d); return;
+    }
     const nm = w.match(/^([a-gA-G])([#b])?(s)?$/);
     // A lone lowercase "a" is an article unless it's the whole query or says "a's".
     if (nm && !(w === 'a' && !/'s$/i.test(raw) && words.length > 1)) { const p = pcOf(nm[1], nm[2]); pcs.add(p); notes.push(p); return; }
@@ -100,20 +105,20 @@ export function parseQuery(input, defaultKey) {
 
   if (unknown.length) return { error: `I don't know "${unknown.join(' ')}". Try: ${EXAMPLES.slice(0, 5).join(' · ')}` };
   let roleRoot = keyRoot, describe;
-  const keyName = `${KEY_NAME[keyRoot]} major`, nm = p => spell(p, keyRoot);   // names spelled for the key
+  const keyName = `${tonicName(keyRoot, keyScale)} ${SCALES[keyScale].short}`, nm = p => spell(p, keyRoot, keyScale);   // names spelled for the key
   if (naturals) {
     if (pcs.size || chord != null) return { error: 'Ask for natural notes on their own, e.g. "naturals on the A string".' };
     [0, 2, 4, 5, 7, 9, 11].forEach(p => pcs.add(p));
     describe = 'Natural notes (A B C D E F G)';
   } else if (chord != null) {
     if (pcs.size) return { error: 'Ask for a chord or for notes, not both.' };
-    [0, 4, 7].forEach(i => pcs.add((chord + i) % 12));
+    [0, chordMinor ? 3 : 4, 7].forEach(i => pcs.add((chord + i) % 12));
     roleRoot = chord;
-    const tones = triadSpelling(chordName);
-    describe = `${tones[0]} chord (${tones.join(' ')})`;
+    const tones = triadSpelling(chordName, chordMinor);
+    describe = `${tones[0]}${chordMinor ? 'm' : ''} chord (${tones.join(' ')})`;
   } else if (!pcs.size && wholeScale) {
-    scaleSet(keyRoot).forEach(p => pcs.add(p));
-    describe = `${keyName} scale (${[0, 2, 4, 5, 7, 9, 11].map(i => nm((keyRoot + i) % 12)).join(' ')})`;
+    scaleSet(keyRoot, keyScale).forEach(p => pcs.add(p));
+    describe = `${keyName} scale (${scaleNames(keyRoot, keyScale).join(' ')})`;
   } else if (!pcs.size) {
     return { error: `Say which notes. Try: ${EXAMPLES.slice(0, 5).join(' · ')}` };
   } else if (degrees.length && !notes.length) {
@@ -125,7 +130,8 @@ export function parseQuery(input, defaultKey) {
   if (strings) limits.push('on ' + [...strings].sort().map(s => STRING_NAME[s]).join(', ') + (strings.size > 1 ? ' strings' : ' string'));
   if (fmin > 0 || fmax < Infinity) limits.push(fmax === Infinity ? `frets ${fmin}+` : fmin === fmax ? `fret ${fmin}` : `frets ${fmin}-${fmax}`);
   if (limits.length) describe += ', ' + limits.join(', ');
-  return { pcs, roleRoot, keyRoot, chord: chord != null, strings, fmin, fmax, describe, degreeLabel: p => keyDegree(p, keyRoot) };
+  const minor = chord != null ? chordMinor : SCALES[keyScale].minor;
+  return { pcs, roleRoot, keyRoot, chord: chord != null, minor, strings, fmin, fmax, describe, name: nm, degreeLabel: p => keyDegree(p, keyRoot) };
 }
 
 // Self-check: example queries and the pitch classes they must find (key of E).
@@ -141,12 +147,16 @@ const CASES = [
   ['C# on the high e', [1], { strings: [1] }], ['roots between frets 5 and 9', [4], { fmin: 5, fmax: 9 }],
   ['naturals', [0, 2, 4, 5, 7, 9, 11]], ['natural notes on the A string', [0, 2, 4, 5, 7, 9, 11], { strings: [5] }],
   ['whole notes on low E', [0, 2, 4, 5, 7, 9, 11], { strings: [6] }],
-  ['thirds in A minor', null], ['banana', null]
+  ['thirds in A minor', [0]], ['A minor scale', [0, 2, 4, 5, 7, 9, 11]], ['E natural minor scale', [0, 2, 4, 6, 7, 9, 11]],
+  ['sixths in C# minor', [9]], ['b3 in A minor', [0]], ['Am chord', [0, 4, 9]], ['C# minor triad', [1, 4, 8]],
+  ['chord tones of A minor', [0, 4, 9]], ['A minor chord on the B string', [0, 4, 9], { strings: [2] }],
+  ['thirds', [7], { scale: 'minor' }], ['scale notes', [0, 2, 4, 6, 7, 9, 11], { scale: 'minor' }], ['thirds in A major', [1], { scale: 'minor' }],
+  ['banana', null]
 ];
 export function checkQueries(key = 4) {
   const problems = [];
   for (const [q, want, lim = {}] of CASES) {
-    const r = parseQuery(q, key);
+    const r = parseQuery(q, key, lim.scale);
     if (!want) { if (!r.error) problems.push(`"${q}" should be an error`); continue; }
     if (r.error) { problems.push(`"${q}": ${r.error}`); continue; }
     const got = [...r.pcs].sort((a, b) => a - b).join(',');

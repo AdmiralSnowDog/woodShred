@@ -10,15 +10,30 @@ export const freq = m => 440 * 2 ** ((m - 69) / 12);
 const DEG = {0:'1', 2:'2', 4:'3', 5:'4', 7:'5', 9:'6', 11:'7'};
 export const degree = (p, root) => DEG[(p - root + 12) % 12] ?? '?';
 
-// Role of a pitch class within a major triad built on `root`.
-export const chordRole = (p, root) => ({0:'r', 4:'t', 7:'f'})[(p - root + 12) % 12] || 'o';
+// Role of a pitch class within the triad built on `root` (major, or minor: the b3 is the 3rd).
+export const chordRole = (p, root, minor = false) => ({0:'r', [minor ? 3 : 4]:'t', 7:'f'})[(p - root + 12) % 12] || 'o';
 export const ROLE_LABEL = {r:'R', t:'3', f:'5', o:''};
+export const roleLabel = (r, minor = false) => r === 't' && minor ? 'b3' : ROLE_LABEL[r];
 
 // The 12 major keys, as root pitch classes, in picker order. The current key is the
 // `key` setting in main.js. F# rather than Gb and Db rather than C#: the usual guitar spellings.
 export const KEYS = {C: 0, Db: 1, D: 2, Eb: 3, E: 4, F: 5, 'F#': 6, G: 7, Ab: 8, A: 9, Bb: 10, B: 11};
 export const KEY_NAME = Object.fromEntries(Object.entries(KEYS).map(([n, p]) => [p, n]));
-export const TOP_FRET = 22;   // highest fret on the neck (fretboard.js NECK_FRETS)
+export const TOP_FRET = 22;
+
+// Scales. ivs = semitones above the tonic. rel = semitones from the tonic to the major key
+// whose shapes the scale plays (natural minor uses its relative major's: E minor = G major).
+// minor = the tonic triad is minor (the b3 takes the 3rd's colour).
+export const SCALES = {
+  major: { label: 'Major',         short: 'major', ivs: [0, 2, 4, 5, 7, 9, 11], rel: 0, minor: false },
+  minor: { label: 'Natural minor', short: 'minor', ivs: [0, 2, 3, 5, 7, 8, 10], rel: 3, minor: true },
+};
+// Minor tonics as guitarists usually spell them: C#m G#m D#m (F# major's relative), Bbm.
+export const MINOR_KEYS = {C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, Bb: 10, B: 11};
+const TONICS = { major: KEYS, minor: MINOR_KEYS };
+export const tonics = scale => TONICS[scale] || KEYS;   // picker names -> pitch class, in picker order
+export const tonicName = (p, scale = 'major') => Object.keys(tonics(scale)).find(n => tonics(scale)[n] === p);
+   // highest fret on the neck (fretboard.js NECK_FRETS)
 
 // ---- Spelling ----
 // In-key notes are spelled with each letter once (F# major has E#, F major has Bb).
@@ -29,27 +44,31 @@ export const FLATS = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const FLAT_KEYS = new Set([1, 3, 5, 8, 10]);   // Db Eb F Ab Bb
 const DEG_STEP = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6];   // semitones above the key -> letter steps (b2=1, #4=3, b6=5...)
 const ACC = { 0: '', 1: '#', 11: 'b' };
-export const plainName = (p, key = 4) => (FLAT_KEYS.has(key) ? FLATS : NAMES)[p];
-export function spell(p, key = 4) {
-  const i = (p - key + 12) % 12, letter = (LETTERS.indexOf(KEY_NAME[key][0]) + DEG_STEP[i]) % 7;
+// Minor keys take their relative major's sharps or flats (C minor: flats, like Eb major).
+export const plainName = (p, key = 4, scale = 'major') => (FLAT_KEYS.has((key + (SCALES[scale]?.rel || 0)) % 12) ? FLATS : NAMES)[p];
+export function spell(p, key = 4, scale = 'major') {
+  const i = (p - key + 12) % 12, letter = (LETTERS.indexOf(tonicName(key, scale)[0]) + DEG_STEP[i]) % 7;
   const acc = ACC[(p - LETTER_PC[letter] + 12) % 12];
-  if (acc == null) return plainName(p, key);
+  if (acc == null) return plainName(p, key, scale);
   const name = LETTERS[letter] + acc;
-  return scaleSet(key).has(p) || !['B#', 'Cb', 'E#', 'Fb'].includes(name) ? name : plainName(p, key);
+  return scaleSet(key, scale).has(p) || !['B#', 'Cb', 'E#', 'Fb'].includes(name) ? name : plainName(p, key, scale);
 }
 
-// A major triad spelled from its root name, letters a 3rd apart: 'C#' -> C# E# G#, 'Bb' -> Bb D F.
-export function triadSpelling(root) {
+// A triad spelled from its root name, letters a 3rd apart: 'C#' -> C# E# G#, 'Bb' -> Bb D F,
+// minor: 'C#' -> C# E G#.
+export function triadSpelling(root, minor = false) {
   const L = LETTERS.indexOf(root[0].toUpperCase()), p0 = (LETTER_PC[L] + (root[1] === '#' ? 1 : root[1] === 'b' ? -1 : 0) + 12) % 12;
-  return [0, 4, 7].map((iv, k) => {
+  return [0, minor ? 3 : 4, 7].map((iv, k) => {
     const l = (L + 2 * k) % 7, d = (p0 + iv - LETTER_PC[l] + 24) % 12;
     return LETTERS[l] + ({ 0: '', 1: '#', 2: '##', 11: 'b', 10: 'bb' })[d];
   });
 }
 
-// Pitch classes of the major scale on `root`.
-export const scaleSet = root => new Set([0, 2, 4, 5, 7, 9, 11].map(i => (root + i) % 12));
-// Degree of any pitch class relative to a major key: 1-7 in the key, b2 b3 #4 b6 b7 outside it.
+// Pitch classes of a scale (major by default) on `root`.
+export const scaleSet = (root, scale = 'major') => new Set(SCALES[scale].ivs.map(i => (root + i) % 12));
+// The scale's notes, tonic first, spelled.
+export const scaleNames = (root, scale = 'major') => SCALES[scale].ivs.map(i => spell((root + i) % 12, root, scale));
+// Degree of any pitch class counted from the tonic: 1 2 3 4 5 6 7, b2 b3 #4 b6 b7 (minor: 1 2 b3 4 5 b6 b7).
 const KEY_DEG = {0:'1', 1:'b2', 2:'2', 3:'b3', 4:'3', 5:'4', 6:'#4', 7:'5', 8:'b6', 9:'6', 10:'b7', 11:'7'};
 export const keyDegree = (p, root) => KEY_DEG[(p - root + 12) % 12];
 
@@ -211,5 +230,12 @@ export function checkShapes() {
   }
   for (const [p, key, want] of [[5, 6, 'E#'], [10, 5, 'Bb'], [7, 4, 'G'], [8, 5, 'Ab'], [0, 6, 'C'], [6, 1, 'Gb'], [3, 4, 'D#']])
     if (spell(p, key) !== want) problems.push(`spell(${p}, ${KEY_NAME[key]}) = ${spell(p, key)}, expected ${want}`);
+  for (const [kn, key] of Object.entries(MINOR_KEYS)) {
+    const names = scaleNames(key, 'minor');
+    if (new Set(names.map(n => n[0])).size !== 7) problems.push(`${kn} minor spelled ${names.join(' ')}`);
+    if (shapesForKey((key + 3) % 12).cycle.length !== SHAPE_ORDER.length) problems.push(`${kn} minor: no shape cycle`);
+  }
+  for (const [p, key, want] of [[8, 4, 'G#'], [3, 4, 'D#'], [3, 0, 'Eb'], [5, 3, 'E#'], [1, 10, 'Db'], [10, 4, 'A#']])
+    if (spell(p, key, 'minor') !== want) problems.push(`spell(${p}, ${tonicName(key, 'minor')} minor) = ${spell(p, key, 'minor')}, expected ${want}`);
   return problems;
 }
