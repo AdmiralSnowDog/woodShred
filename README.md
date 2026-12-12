@@ -22,9 +22,11 @@ docker compose up -d --build
 
 Then open http://localhost:8080. Stop it with `docker compose down`.
 
-**Without Docker:** from the `app` folder, run `python3 -m http.server 8080` and open the same address. Opening `index.html` straight from the file system won't work, because browsers block ES modules on `file://`.
+**Without Docker:** from the `app` folder, run `python3 -m http.server 8080 --bind 127.0.0.1` and open the same address. Opening `index.html` straight from the file system won't work, because browsers block ES modules on `file://`.
 
-**While editing:** uncomment the `volumes:` lines in `docker-compose.yml`, run `docker compose up -d` again, and any file change shows up when you refresh the browser.
+**While editing:** `docker-compose.yml` mounts the `app` folder (read-only) into the container, so any file change shows up when you refresh the browser. Comment out the `volumes:` lines to serve only the files baked into the image.
+
+The app only listens on this computer (`127.0.0.1`), so other devices on your network can't open it.
 
 ## Keyboard
 

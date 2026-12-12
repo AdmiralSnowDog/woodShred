@@ -1,4 +1,11 @@
 /* Rosewood fretboard on a dark practice-room ground; red root, blue 3rd, gold 5th, violet blue note. */
+/* Barlow fonts are served from app/fonts (SIL OFL 1.1, see fonts/OFL.txt), so the page makes no third-party requests. */
+@font-face{font-family:Barlow;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-style:normal;font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
 :root{color-scheme:light dark;
   --bg:light-dark(#f6f3ee,#14110e);--panel:light-dark(#fff,#1f1a15);--ink:light-dark(#1d1916,#efe9e1);
   --mut:light-dark(#6b625a,#a99f94);--line:light-dark(#e3dcd2,#332b24);--band:light-dark(#e9dfcf,#2a221b);

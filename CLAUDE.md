@@ -1,6 +1,6 @@
 # woodShred
 
-Skunkworks guitar practice app for Andy. It turns lesson homework from his in-person guitar teacher into animated, metronome-timed exercises on a full-neck fretboard. Andy is a visual learner: the point is to *see* the next note coming and the shape it belongs to, not just hear a click.
+Skunkworks guitar practice app for the owner. It turns lesson homework from an in-person guitar teacher into animated, metronome-timed exercises on a full-neck fretboard. The owner is a visual learner: the point is to *see* the next note coming and the shape it belongs to, not just hear a click.
 
 ## Run
 
@@ -8,12 +8,14 @@ Skunkworks guitar practice app for Andy. It turns lesson homework from his in-pe
 docker compose up -d --build      # http://localhost:8080
 ```
 `docker-compose.yml` mounts `./app` into nginx, so a browser refresh shows edits with no rebuild.
-No Docker: `cd app && python3 -m http.server 8080` (ES modules don't load from file://).
+No Docker: `cd app && python3 -m http.server 8080 --bind 127.0.0.1` (ES modules don't load from file://).
 
 ## Stack and rules
 
 - Vanilla HTML/CSS/JS, native ES modules, **no build step, no npm dependencies**. Keep it that way unless a feature truly needs a library; if so, load a pinned version from a CDN.
-- Served by nginx (`nginx:1.27-alpine`, multi-arch: runs on Andy's Apple Silicon Mac and his Windows PC).
+- Served by nginx (`nginx:1.30-alpine`, multi-arch: runs on Apple Silicon Macs and Windows PCs). Port 8080 is bound to 127.0.0.1 only; keep it that way.
+- No third-party requests: fonts live in `app/fonts`, and nginx sends a Content-Security-Policy that only allows this server. Anything new (a CDN script, an API) needs the CSP in `nginx.conf` updated, so prefer vendoring a pinned copy into `app/`.
+- The repo is public: no real names, emails, or personal details in code, comments or commit messages.
 - Exercises are data. Never hand-draw a sequence in the UI layer.
 
 ## Layout
@@ -40,7 +42,7 @@ Shape data lives in `SHAPE_TABLES` in `theory.js`, one table per shape: `frets` 
 
 - The teacher's fingerings win over standard CAGED. The teacher's "position 1" is the D shape played one finger per fret at frets 1-5, no open strings (roots D2, B5). Default cycle: D, C, A, G, E(12). The open E shape is the variant `Eopen`.
 - Name shapes by CAGED root positions, not by fret position or the teacher's position numbers; put that numbering in `source`.
-- Ask Andy before changing fingering data.
+- Ask the owner before changing fingering data.
 
 Pentatonic boxes are tables with `family: 'pent'`, written in E minor pentatonic: `Dm` `Cm` `Am` `Gm` `Em12` (Box 2, 3, 4, 5, 1 in `source`) and the variant `Emopen`. Each also has `major` (its name in major pentatonic: Em = G shape, Dm = E, Cm = D, Am = C, Gm = A), `blue` (where blues adds the b5) and `bb` (the blues window end when the blue note stretches it). A loop after the tables derives the blues boxes (`'Dmb'`, family `blues`) and major pentatonic boxes (`'DmM'`, family `majpent`); `SHAPE_ORDERS[family]` lists each family's cycle. Exercise ids drop the `b`/`M`, so a box keeps its exercise when you switch between those three scales.
 
@@ -62,7 +64,7 @@ Settings `view` (`full` | `follow` | `range`), `rangeFrom`, `rangeTo`, and `inla
 
 Setting `key` is the tonic's picker name and `scale` is `major` | `minor` (natural minor) | `minpent` | `blues` | `majpent`, both in the header. Major-type names come from `KEYS` (Db, Eb, F#, Ab), minor-type from `MINOR_KEYS` (C#, D#, G#, Bb); `tonics(scale)` gives the list and `tonicName(p, scale)` the name. Changing the scale keeps the tonic (E major -> E minor) and falls back to the first exercise when the current one doesn't exist in the new scale. Read the pitch class through `keyRoot()` in main.js, never `KEYS.E` in UI code, and pass `S.scale` to `spell`, `scaleSet`, `plainName`. Exercise data is written in E; `exercisesFor(key, scale)` builds the catalog with the same ids (saved settings keep working) and titles that follow the key and scale. Changing key or scale rebuilds the catalog and re-runs any Find query.
 
-`SCALES` in theory.js (fields explained above it): `ivs`, `family`, `shapeAt` (semitones to the key the family's tables are written for), `sig` (key signature), `parent` (the 7-note scale degree words count in), `twin` (the scale with the same shapes, named in the now line), `minor`, `blue`, `short`/`name`. Natural minor plays its relative major's five shapes (E minor = G major's, the now line says "Same shapes as G major") with the minor tonic as root; spelling follows the relative major's signature, and notes outside the scale are spelled by degree from the tonic (G# in E minor). Across the neck in minor runs tonic to tonic, 2 octaves. Triad cycles in minor use the E data with the 3rd a fret lower; I-IV-V only shows for major and major pentatonic. Degrees count from the tonic (1 2 b3 4 5 b6 b7). Pentatonic and blues: the five boxes (no across-the-neck route yet; it needs shift points Andy approves), "Same shapes as G major pentatonic" in the now line, triads follow the tonic (minor for minor pent and blues). Blues: the b5 is spelled as a flat 5 (Bb in E) except where that would be Cb/Fb (Bb blues: E), labelled b5 (`keyDegree(p, root, scale)`), violet on the neck, tab strip and note map. Setting `noteMap`: `off` | `scale` | `all`. The map layer draws every fret 0..NECK_FRETS: key notes role-coloured relative to the event's root (so it follows the chord in I-IV-V), other degrees neutral pearl; notes outside the key as faint rings labelled by name or `keyDegree()` (b2 b3 #4 b6 b7). It skips spots the shape/background layer already draws, and with the map on the shape layer is drawn solid with an outline.
+`SCALES` in theory.js (fields explained above it): `ivs`, `family`, `shapeAt` (semitones to the key the family's tables are written for), `sig` (key signature), `parent` (the 7-note scale degree words count in), `twin` (the scale with the same shapes, named in the now line), `minor`, `blue`, `short`/`name`. Natural minor plays its relative major's five shapes (E minor = G major's, the now line says "Same shapes as G major") with the minor tonic as root; spelling follows the relative major's signature, and notes outside the scale are spelled by degree from the tonic (G# in E minor). Across the neck in minor runs tonic to tonic, 2 octaves. Triad cycles in minor use the E data with the 3rd a fret lower; I-IV-V only shows for major and major pentatonic. Degrees count from the tonic (1 2 b3 4 5 b6 b7). Pentatonic and blues: the five boxes (no across-the-neck route yet; it needs shift points the owner approves), "Same shapes as G major pentatonic" in the now line, triads follow the tonic (minor for minor pent and blues). Blues: the b5 is spelled as a flat 5 (Bb in E) except where that would be Cb/Fb (Bb blues: E), labelled b5 (`keyDegree(p, root, scale)`), violet on the neck, tab strip and note map. Setting `noteMap`: `off` | `scale` | `all`. The map layer draws every fret 0..NECK_FRETS: key notes role-coloured relative to the event's root (so it follows the chord in I-IV-V), other degrees neutral pearl; notes outside the key as faint rings labelled by name or `keyDegree()` (b2 b3 #4 b6 b7). It skips spots the shape/background layer already draws, and with the map on the shape layer is drawn solid with an outline.
 
 Visibility ranking (keep it when restyling): live note > heard note (listening: teal, green when it matches) > ghost rings > query highlights > shape notes > map key notes > map notes outside the key. The white rim and halo are reserved for the live note.
 
@@ -108,6 +110,6 @@ Load http://localhost:8080, check the browser console for errors, and play at le
 
 ## Roadmap
 
-1. Feature tweaks (Andy's list): C = note map (Off / Scale notes / All notes, key as a variable); D = a query box ("all the A's", "thirds in E major", "b7") parsed locally with a small fixed grammar, no LLM/API, highlighting on the note-map layer.
-2. Listening is in (see Listening). Next: tune the gate/lag on Andy's iRig HD X, listening in the quiz (play the note to answer), per-note timing feedback (early/late). Strummed chords (polyphonic detection) stay out of scope.
-3. New homework as lessons progress. All 12 keys of major, natural minor, minor pentatonic, blues and major pentatonic are done. Possible next: an across-the-neck route through the five boxes (shift points need Andy's OK), harmonic/melodic minor, i-iv-v or a 12-bar blues.
+1. Feature tweaks (the owner's list): C = note map (Off / Scale notes / All notes, key as a variable); D = a query box ("all the A's", "thirds in E major", "b7") parsed locally with a small fixed grammar, no LLM/API, highlighting on the note-map layer.
+2. Listening is in (see Listening). Next: tune the gate/lag on the owner's iRig HD X, listening in the quiz (play the note to answer), per-note timing feedback (early/late). Strummed chords (polyphonic detection) stay out of scope.
+3. New homework as lessons progress. All 12 keys of major, natural minor, minor pentatonic, blues and major pentatonic are done. Possible next: an across-the-neck route through the five boxes (shift points need the owner's OK), harmonic/melodic minor, i-iv-v or a 12-bar blues.

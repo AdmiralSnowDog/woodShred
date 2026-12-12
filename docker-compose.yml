@@ -4,8 +4,9 @@ services:
     image: woodshred
     container_name: woodshred
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"   # this computer only, not the rest of the network
     restart: unless-stopped
-    # While editing, uncomment to see changes on browser refresh without rebuilding:
+    # Live edits: the app folder is mounted read-only, so a browser refresh shows changes.
+    # Comment these two lines out to serve only the files baked into the image.
     volumes:
       - ./app:/usr/share/nginx/html:ro
