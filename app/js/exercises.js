@@ -8,7 +8,7 @@
 // `minor: true` on an event makes the b3 take the 3rd's colour. Pentatonic and blues play
 // the five boxes (written in E minor pentatonic); `blue: true` colours the blues b5.
 // To add homework, add an entry to exercisesFor() below or write a new generator.
-import { SHAPES, KEYS, SCALES, MINOR_KEYS, TOP_FRET, shapeAt, shapeId, scaleShapes, shapeNotes, midi, spell, tonicName } from './theory.js';
+import { SHAPES, KEYS, SCALES, TOP_FRET, tonics, shapeAt, shapeId, scaleShapes, scaleSet, shapeNotes, midi, spell, tonicName } from './theory.js';
 import { chordShapes, chordInShape, chart, openChord, openDrills } from './chords.js';
 
 const E = KEYS.E;
@@ -62,17 +62,32 @@ function scaleEvents(id, pattern, key = E, minor = false, blue = false) {
 export const ROUTES = {
   e3: { from: 40, to: 76,   // low open E up to E at high e fret 12: 3 octaves
         shapes: ['Eopen', 'D', 'C', 'A', 'G', 'E12'],
-        shifts: [{ s: 6, f: 2 }, { s: 6, f: 5 }, { s: 5, f: 7 }, { s: 4, f: 9 }, { s: 2, f: 12 }] }
+        shifts: [{ s: 6, f: 2 }, { s: 6, f: 5 }, { s: 5, f: 7 }, { s: 4, f: 9 }, { s: 2, f: 12 }] },
+  pent: { from: 40, to: 76,   // the five boxes, two strings in each (written in E minor pentatonic)
+        shapes: ['Emopen', 'Dm', 'Cm', 'Am', 'Gm'],
+        shifts: [{ s: 5, f: 2 }, { s: 4, f: 5 }, { s: 3, f: 7 }, { s: 2, f: 10 }] }
 };
-const inKey = m => [0, 2, 4, 5, 7, 9, 11].includes((m - E + 120) % 12);
+// The route for each shape family: which one, the ending of its table names ('Dmb'), and the
+// scale its tables are written in (in E). Blues plays the pent route plus the blue notes.
+const FAMILY_ROUTE = {
+  major:   { route: 'e3',   end: '',  scale: 'major' },
+  pent:    { route: 'pent', end: '',  scale: 'minpent' },
+  blues:   { route: 'pent', end: 'b', scale: 'blues' },
+  majpent: { route: 'pent', end: 'M', scale: 'minpent' }
+};
+function routeFor(scale) {
+  const { route, end, scale: written } = FAMILY_ROUTE[SCALES[scale].family], r = ROUTES[route];
+  return { ...r, shapes: r.shapes.map(t => t + end), pcs: scaleSet(E, written) };
+}
 const noteIn = (shape, m) => shapeNotes(shape).find(n => midi(n.s, n.f) === m);
 // The route in another key: the whole route slides by one amount so the fingering and the
 // shifts stay the same. If 3 octaves don't fit under TOP_FRET (B, C, Db, D, Eb), it slides
 // down instead, drops what falls below fret 0 and keeps the root-to-root part that's left.
-// Minor: `key` is the relative major (whose shapes are played) and `tonic` the minor root;
-// the run goes tonic to tonic (2 octaves), slid whichever way keeps more of it.
-function routeInKey(r, key, tonic = key) {
-  const d = keyShift(key), walk = walkRoute(r);
+// `key` is the key whose shapes are played. Where that isn't the tonic's own (natural minor: the
+// relative major; major pentatonic: the relative minor's boxes) the run goes tonic to tonic
+// (2 octaves), slid whichever way keeps more of it.
+function routeInKey(scale, tonic) {
+  const r = routeFor(scale), key = (tonic + SCALES[scale].shapeAt) % 12, d = keyShift(key), walk = walkRoute(r);
   const fits = off => walk.every(x => x.n.f + off >= 0 && x.n.f + off <= TOP_FRET);
   const isRoot = x => midi(x.n.s, x.n.f) % 12 === tonic;
   const trim = off => {
@@ -93,7 +108,7 @@ function walkRoute(r, problems = []) {
   const out = [];
   let seg = 0;
   for (let m = r.from; m <= r.to; m++) {
-    if (!inKey(m)) continue;
+    if (!r.pcs.has(m % 12)) continue;
     const n = noteIn(r.shapes[seg], m);
     if (!n) { problems.push(`${SHAPES[r.shapes[seg]].label} has no ${m} (MIDI) for the route`); continue; }
     const sh = r.shifts[seg];
@@ -109,32 +124,39 @@ function walkRoute(r, problems = []) {
 }
 export function checkRoutes() {
   const problems = [];
-  for (const [k, r] of Object.entries(ROUTES)) {
-    const p = []; walkRoute(r, p); problems.push(...p.map(x => `${k}: ${x}`));
+  for (const [sn, sc] of Object.entries(SCALES)) {
+    const p = []; walkRoute(routeFor(sn), p); problems.push(...p.map(x => `${sc.name}: ${x}`));
     if (p.length) continue;
-    for (const [kn, key] of Object.entries(KEYS)) {
-      for (const [mn, tonic] of Object.entries(MINOR_KEYS)) if ((tonic + 3) % 12 === key && routeInKey(r, key, tonic).octaves < 2)
-        problems.push(`${k} in ${mn} minor: under 2 octaves`);
-      const evs = routeEvents(k, key);
-      if (routeInKey(r, key).octaves < 2) problems.push(`${k} in ${kn}: under 2 octaves`);
-      for (const e of evs) {
-        const sh = shapeAt(e.shape);
-        if (Object.values(sh.f).flat().some(f => f < 0 || f > TOP_FRET)) { problems.push(`${k} in ${kn}: ${sh.label} (${e.shape}) runs off the neck`); break; }
-        if (!shapeNotes(e.shape).some(n => n.s === e.notes[0].s && n.f === e.notes[0].f)) { problems.push(`${k} in ${kn}: string ${e.notes[0].s} fret ${e.notes[0].f} is not in ${sh.label}`); break; }
+    for (const [kn, tonic] of Object.entries(tonics(sn))) {
+      const tag = `${kn} ${sc.name} route`, { up, octaves } = routeInKey(sn, tonic), pcs = scaleSet(tonic, sn), ms = up.map(x => midi(x.n.s, x.n.f));
+      if (octaves < 2) problems.push(`${tag}: under 2 octaves`);
+      if (ms[0] % 12 !== tonic || ms[ms.length - 1] % 12 !== tonic) problems.push(`${tag}: doesn't run root to root`);
+      for (let m = ms[0]; m <= ms[ms.length - 1]; m++)
+        if (ms.filter(x => x === m).length !== (pcs.has(m % 12) ? 1 : 0)) problems.push(`${tag}: ${spell(m % 12, tonic, sn)} (MIDI ${m}) is skipped, repeated or outside the scale`);
+      for (const e of routeEvents(sn, tonic)) {
+        const sh = shapeAt(e.shape), n = e.notes[0];
+        if (Object.values(sh.f).flat().some(f => f < 0)) { problems.push(`${tag}: ${sh.label} (${e.shape}) runs off the neck`); break; }
+        if (!shapeNotes(e.shape).some(x => x.s === n.s && x.f === n.f)) { problems.push(`${tag}: string ${n.s} fret ${n.f} is not in ${sh.label}`); break; }
       }
     }
   }
   return problems;
 }
-function routeEvents(rk, key = E, tonic = key) {
-  const r = ROUTES[rk], { up, ids } = routeInKey(r, key, tonic), minor = tonic !== key;
+function routeEvents(scale, tonic) {
+  const { up, ids } = routeInKey(scale, tonic), { minor, blue } = SCALES[scale];
+  const base = { root: tonic, minor, ...(blue ? { blue } : {}) };
   const mk = (x, toward) => x.lo === x.hi
-    ? ev([x.n], 1, { shape: ids[x.lo], root: tonic, minor })
-    : ev([x.n], 1, { shape: ids[toward], root: tonic, minor, shift: true, label: `Shift → ${shapeAt(ids[toward]).label}` });
+    ? ev([x.n], 1, { ...base, shape: ids[x.lo] })
+    : ev([x.n], 1, { ...base, shape: ids[toward], shift: true, label: `Shift → ${shapeAt(ids[toward]).label}` });
   return [
     ...up.map(x => mk(x, x.hi)),                          // going up: shift into the higher shape
     ...up.slice(0, -1).reverse().map(x => mk(x, x.lo))    // coming down: shift into the lower shape
   ];
+}
+// Title: how many octaves fit and, for the boxes, how many of the five it goes through.
+function routeTitle(scale, tonic) {
+  const { up, octaves } = routeInKey(scale, tonic), n = up[up.length - 1].hi - up[0].lo + 1;
+  return `Across the neck: ${octaves} octaves, ${SCALES[scale].family === 'major' ? 'all shapes' : n === 5 ? 'all boxes' : `${n} boxes`}`;
 }
 
 // ---- CAGED chords -----------------------------------------------------------
@@ -262,16 +284,13 @@ export function exercisesFor(key = E, scale = 'major') {
   // A box keeps its id across minor pentatonic, blues and major pentatonic ('Dmb', 'DmM' -> 'scale-Dm').
   const scaleEx = id => ({ id: 'scale-' + shapeAt(id).table.replace(/[bM]$/, ''), kind: 'scale', group, title: `${shapeAt(id).label} · ${fretsOf(id)}`,
     menu: 'pattern', build: p => scaleEvents(id, p, key, minor, !!sc.blue) });
-  // Across the neck: the major shapes' route (natural minor: the relative major's, tonic to tonic).
-  // The boxes have no route yet.
-  const maj = (key + sc.shapeAt) % 12, oct = boxes ? 0 : routeInKey(ROUTES.e3, maj, key).octaves;
   const progs = Object.keys(PROGS).map(pk => ({ pk, fr: progIn(pk, key).flatMap(x => x[2]) })).sort((x, y) => Math.min(...x.fr) - Math.min(...y.fr));
   return [
     ...cycle.map(scaleEx),
     { id: 'scale-all', kind: 'scale', group, title: `All five ${boxes ? 'boxes' : 'shapes'}, in order`, menu: 'pattern', wholeNeck: true,
       build: p => cycle.flatMap(id => scaleEvents(id, p, key, minor, !!sc.blue)) },
-    ...(boxes ? [] : [{ id: 'neck-e3', kind: 'scale', group, title: `Across the neck: ${oct} octaves, all shapes`, wholeNeck: true,
-      build: () => routeEvents('e3', maj, key) }]),
+    // One id for every scale's route, so changing scale stays on it.
+    { id: 'neck-e3', kind: 'scale', group, title: routeTitle(scale, key), wholeNeck: true, build: () => routeEvents(scale, key) },
     // Optional variants (e.g. the open-string E shape): own exercise, not in the cycle above.
     ...variants.map(scaleEx),
     { id: 'caged-five', kind: 'chord', group: 'CAGED chords', title: `${spell(key, key, scale)}${minor ? 'm' : ''} chord in five places`, build: () => fivePlaces(key, scale) },

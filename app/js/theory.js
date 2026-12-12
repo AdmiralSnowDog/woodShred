@@ -279,10 +279,12 @@ export function shapeAt(id) {
   if (shapeCache[id]) return shapeCache[id];
   const [, t, o] = id.match(/^(.+?)([+-]\d+)?$/), off = +(o || 0), base = SHAPES[t];
   if (!base) return null;
-  const f = Object.fromEntries(Object.entries(base.f).map(([s, fr]) => [s, fr.map(x => x + off)]));
+  // Frets past the end of the neck are left out (only D blues' across-the-neck run gets there:
+  // Box 5's low blue note would be fret 23).
+  const f = Object.fromEntries(Object.entries(base.f).map(([s, fr]) => [s, fr.map(x => x + off).filter(x => x <= TOP_FRET)]));
   // "(open)" only while the shape really uses open strings; "(12)" is dropped, the frets say where.
   const open = Object.values(f).flat().includes(0);
-  return shapeCache[id] = { ...base, id, table: t, off, a: base.a + off, b: base.b + off, f,
+  return shapeCache[id] = { ...base, id, table: t, off, a: base.a + off, b: Math.min(TOP_FRET, base.b + off), f,
     label: base.label.replace(/ \((12|open)\)$/, '') + (open ? ' (open)' : '') };
 }
 // The five shapes for a key, low on the neck to high. Each goes to the lowest place
@@ -322,6 +324,7 @@ export function checkShapes() {
     if (cycle.length !== 5) problems.push(`${kn}: ${cycle.length} shapes in the cycle`);
     for (const id of [...cycle, ...variants]) {
       const sh = shapeAt(id), tag = `${kn} ${sh.label} (${id})`, seen = new Map();
+      if (shapeNotes(id).length !== Object.values(sh.frets).flat().length) problems.push(`${tag}: runs past fret ${TOP_FRET}`);
       if (sh.family !== SCALES[sn].family) problems.push(`${tag}: wrong family ${sh.family}`);
       for (const n of shapeNotes(id)) {
         const m = midi(n.s, n.f), name = spell(m % 12, key, sn);
@@ -329,7 +332,7 @@ export function checkShapes() {
         else seen.set(m, n);
         if (!scale.has(m % 12)) problems.push(`${tag}: ${name} at ${where(n)} is not in the key`);
         if (n.f < sh.a || n.f > sh.b) problems.push(`${tag}: ${where(n)} is outside the window ${sh.a}-${sh.b}`);
-        if (n.f < 0 || n.f > TOP_FRET) problems.push(`${tag}: ${where(n)} is off the neck`);
+        if (n.f < 0) problems.push(`${tag}: ${where(n)} is off the neck`);
       }
       const ms = [...seen.keys()];
       for (let m = Math.min(...ms) + 1; m < Math.max(...ms); m++)
