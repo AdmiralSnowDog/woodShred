@@ -113,7 +113,7 @@ input[type=number]{width:4em;min-height:var(--h-sm);padding:0 6px;border:1px sol
 .qButtons{display:grid;grid-template-columns:repeat(12,minmax(40px,1fr));gap:6px;flex:1 1 520px}
 .qButtons button{padding:0;min-height:var(--h);font-size:16px}
 .quizAnswers>button{min-height:var(--h)}
-.stage.quiz .tab,.stage.quiz .nextLine,.stage.quiz .beats i,.stage.quiz .findToggle,.stage.quiz .findBar,.stage.quiz .listenGroup,.stage.quiz .heard{display:none}
+.stage.quiz .tab,.stage.quiz .nextLine,.stage.quiz .beats i,.stage.quiz .notesPair,.stage.quiz .findToggle,.stage.quiz .findBar,.stage.quiz .listenGroup,.stage.quiz .heard{display:none}
 .neckWrap.picking .neck{cursor:crosshair}
 @media(max-width:700px){.qButtons{grid-template-columns:repeat(6,1fr)}}
 

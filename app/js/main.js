@@ -136,8 +136,9 @@ function viewWindow(i) {
 }
 
 // ---- Note map ----
-// The map in use. Exercises that run the whole neck (wholeNeck) always show the key's notes
-// everywhere, so for them Off counts as Scale and its button is hidden; the setting is kept.
+// The toolbar's Notes switch: This shape (off) | Whole scale (scale) | All 12 (all).
+// mapMode() is the map in use. Exercises that run the whole neck (wholeNeck) always show the key's
+// notes everywhere, so for them off counts as scale and its button is hidden; the setting is kept.
 const mapMode = () => S.noteMap === 'off' && ex.wholeNeck ? 'scale' : S.noteMap;
 function syncMap() {
   const m = mapMode(), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
