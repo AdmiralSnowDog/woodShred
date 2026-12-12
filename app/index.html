@@ -51,7 +51,7 @@
   <label class="fld fldKey"><span>Key</span><select id="key"></select></label>
   <label class="fld fldScale"><span>Scale</span><select id="scale"></select></label>
   <label class="fld"><span>Exercise</span><select id="exercise"></select></label>
-  <label class="fld" id="patternWrap"><span>Pattern</span><select id="pattern"></select></label>
+  <label class="fld" id="patternWrap"><span id="patternLbl">Pattern</span><select id="pattern"></select></label>
   <div class="topRight">
     <div class="seg modes" role="group" aria-label="Mode">
       <button id="modePlay" aria-pressed="true">Timed</button><button id="modeStep" aria-pressed="false">Step</button><button id="modeQuiz" aria-pressed="false">Quiz</button>
@@ -102,7 +102,7 @@
         <button id="mapOff" aria-pressed="true">Off</button><button id="mapScale" aria-pressed="false">Scale</button><button id="mapAll" aria-pressed="false">All</button>
       </div></span>
       <div class="seg" role="group" aria-label="Dot labels">
-        <button id="lblN" aria-pressed="true">Names</button><button id="lblD" aria-pressed="false">Degrees</button>
+        <button id="lblN" aria-pressed="true">Names</button><button id="lblD" aria-pressed="false">Degrees</button><button id="lblF" aria-pressed="false" title="1 index, 2 middle, 3 ring, 4 pinky, ○ open" hidden>Fingers</button>
       </div>
       <span class="toolsEnd">
         <button id="findToggle" class="findToggle" aria-expanded="false" aria-controls="findBar">Find</button>

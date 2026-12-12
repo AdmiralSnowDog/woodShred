@@ -1,6 +1,7 @@
 // Exercises are data: a list of events. Each event = { notes:[{s,f}], units, root, shape?, label?, chord?, shift? }.
 // Full chords (chords.js) add name ('E', 'C#m'), mute (strings not to play) and strum (a strummed
-// chord: Listen doesn't score it, Step skips repeats of it).
+// chord: Listen doesn't score it, Step skips repeats of it). Open chords also carry chordNotes
+// (the whole chord) and a `finger` on every note.
 // `units` counts in the chosen note value (1 unit = one 8th note by default).
 // Data is written in E major; exercisesFor(key, scale) slides it into any key. Natural minor
 // plays its relative major's shapes (E minor = G major's) with the tonic as the root;
@@ -8,7 +9,7 @@
 // the five boxes (written in E minor pentatonic); `blue: true` colours the blues b5.
 // To add homework, add an entry to exercisesFor() below or write a new generator.
 import { SHAPES, KEYS, SCALES, MINOR_KEYS, TOP_FRET, shapeAt, shapeId, scaleShapes, shapeNotes, midi, spell, tonicName } from './theory.js';
-import { chordShapes, chordInShape, chart } from './chords.js';
+import { chordShapes, chordInShape, chart, openChord, openDrills } from './chords.js';
 
 const E = KEYS.E;
 const ev = (notes, units, extra = {}) => ({ notes, units, root: E, ...extra });
@@ -37,6 +38,16 @@ export const PATTERNS = {
   root:   { label: 'Root to root',              fn: rootToRoot },
   thirds: { label: 'In 3rds',                   fn: thirds }
 };
+
+// Strumming menu for the open chord changes. Fewer strums = quicker changes.
+export const STRUMS = {
+  s4:   { label: '4 strums per chord', n: 4 },
+  s2:   { label: '2 strums per chord', n: 2 },
+  s1:   { label: '1 strum per chord',  n: 1 },
+  pick: { label: 'Pick, then strum' }
+};
+// An exercise's `menu` names the setting its build() takes: the header's fourth select.
+export const MENUS = { pattern: { label: 'Pattern', options: PATTERNS }, strum: { label: 'Strumming', options: STRUMS } };
 
 function scaleEvents(id, pattern, key = E, minor = false, blue = false) {
   return PATTERNS[pattern].fn(shapeNotes(id), key).map(n => ev([n], 1, { shape: id, root: key, minor, ...(blue ? { blue } : {}) }));
@@ -155,6 +166,29 @@ function chordScaleChord(key, scale) {
   });
 }
 
+// ---- Open chord changes -----------------------------------------------------
+const NUMERALS = { major: { 0: 'I', 2: 'ii', 4: 'iii', 5: 'IV', 7: 'V', 9: 'vi' }, minor: { 0: 'i', 3: 'III', 5: 'iv', 7: 'v', 8: 'VI', 10: 'VII' } };
+const numeral = (c, key, minor) => NUMERALS[minor ? 'minor' : 'major'][(c.root - key + 12) % 12] + (c.name === 'B7' ? '7' : '');
+// Strums last a quarter note (2 units of 8ths). The sequence repeats until it fills whole
+// bars, so the accented beat stays on beat 1 when it loops.
+function openEvents(names, key, minor, how) {
+  const st = STRUMS[how] || STRUMS.s4;
+  const once = names.map(openChord).flatMap(c => {
+    const extra = { root: c.root, minor: c.minor, name: c.name, mute: c.mute, chordNotes: c.notes, label: `${c.name} (${numeral(c, key, minor)}) · ${chart(c.notes)}` };
+    const strum = units => ev(c.notes, units, { ...extra, chord: true, strum: true });
+    return st.n ? Array.from({ length: st.n }, () => strum(2)) : [...c.notes.map(n => ev([n], 1, extra)), strum(BAR - c.notes.length)];
+  });
+  const units = once.reduce((a, e) => a + e.units, 0), out = [];
+  do out.push(...once.map(e => ({ ...e }))); while (out.length / once.length * units % BAR);
+  return out;
+}
+function openExercises(key, scale) {
+  const minor = SCALES[scale].minor;
+  return openDrills(key, scale).map(names => ({ id: 'open-' + names.join('-'), kind: 'chord', group: 'Open chord changes', menu: 'strum', fingers: true,
+    title: names.length === 2 ? names.join(' ↔ ') : `${names.join(' – ')} (${names.map(n => numeral(openChord(n), key, minor)).join(' ')})`,
+    build: how => openEvents(names, key, minor, how) }));
+}
+
 // ---- Triads ----------------------------------------------------------------
 // Written in E. Frets listed low string to high string, on the given strings. The cycle's
 // fourth step is the first one an octave up; other keys rebuild it from the three inversions.
@@ -227,14 +261,14 @@ export function exercisesFor(key = E, scale = 'major') {
   const ivs = [0, 5, 7, 0].map(i => spell((key + i) % 12, key)).join('-');
   // A box keeps its id across minor pentatonic, blues and major pentatonic ('Dmb', 'DmM' -> 'scale-Dm').
   const scaleEx = id => ({ id: 'scale-' + shapeAt(id).table.replace(/[bM]$/, ''), kind: 'scale', group, title: `${shapeAt(id).label} · ${fretsOf(id)}`,
-    usesPattern: true, build: p => scaleEvents(id, p, key, minor, !!sc.blue) });
+    menu: 'pattern', build: p => scaleEvents(id, p, key, minor, !!sc.blue) });
   // Across the neck: the major shapes' route (natural minor: the relative major's, tonic to tonic).
   // The boxes have no route yet.
   const maj = (key + sc.shapeAt) % 12, oct = boxes ? 0 : routeInKey(ROUTES.e3, maj, key).octaves;
   const progs = Object.keys(PROGS).map(pk => ({ pk, fr: progIn(pk, key).flatMap(x => x[2]) })).sort((x, y) => Math.min(...x.fr) - Math.min(...y.fr));
   return [
     ...cycle.map(scaleEx),
-    { id: 'scale-all', kind: 'scale', group, title: `All five ${boxes ? 'boxes' : 'shapes'}, in order`, usesPattern: true,
+    { id: 'scale-all', kind: 'scale', group, title: `All five ${boxes ? 'boxes' : 'shapes'}, in order`, menu: 'pattern',
       build: p => cycle.flatMap(id => scaleEvents(id, p, key, minor, !!sc.blue)) },
     ...(boxes ? [] : [{ id: 'neck-e3', kind: 'scale', group, title: `Across the neck: ${oct} octaves, all shapes`,
       build: () => routeEvents('e3', maj, key) }]),
@@ -243,6 +277,7 @@ export function exercisesFor(key = E, scale = 'major') {
     { id: 'caged-five', kind: 'chord', group: 'CAGED chords', title: `${spell(key, key, scale)}${minor ? 'm' : ''} chord in five places`, build: () => fivePlaces(key, scale) },
     // Natural minor's chords sit in the pentatonic boxes, not in its scale shapes: no chord-scale drill.
     ...(scale === 'minor' ? [] : [{ id: 'caged-scale', kind: 'chord', group: 'CAGED chords', title: 'Chord, scale, chord in each shape', build: () => chordScaleChord(key, scale) }]),
+    ...openExercises(key, scale),
     ...Object.entries(CYCLES).map(([ck, c]) => ({ id: 'tri-' + ck, kind: 'triad', group: 'Triads',
       title: `${spell(key, key, scale)}${minor ? ' minor' : ''} triad cycle on ${c.label}`, build: () => cycleEvents(ck, key, scale) })),
     // I-IV-V: major keys only (major scale and major pentatonic).

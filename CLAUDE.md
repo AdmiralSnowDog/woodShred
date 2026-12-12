@@ -24,8 +24,8 @@ No Docker: `cd app && python3 -m http.server 8080 --bind 127.0.0.1` (ES modules 
 app/index.html        shell + controls (ids are referenced from main.js)
 app/styles.css        theme tokens: --root red, --third blue, --fifth gold, --blue violet (blue note), --wood rosewood
 app/js/theory.js      pitch math (strings 1=high e .. 6=low E), KEYS, SCALES/MINOR_KEYS/tonics(), spell(), scaleSet/keyDegree, shape tables (major shapes in E major, pentatonic boxes in E minor pent), shapeAt/shapesForKey/scaleShapes, checkShapes()
-app/js/exercises.js   generators (upDown, rootToRoot, thirds, ROUTES across the neck, triad cycles, I-IV-V) + exercisesFor(key) catalog, checkRoutes/checkTriads
-app/js/chords.js      full-chord data: CAGED (the chord inside each shape), chordInShape(id, key), checkChords()
+app/js/exercises.js   generators (upDown, rootToRoot, thirds, ROUTES across the neck, triad cycles, I-IV-V, CAGED and open chord drills) + MENUS + exercisesFor(key) catalog, checkRoutes/checkTriads
+app/js/chords.js      full-chord data: CAGED (the chord inside each shape), chordInShape(id, key); OPEN chords with fingerings, OPEN_DRILLS per key, fingerMove/describeChange; checkChords()
 app/js/audio.js       Engine: Web Audio lookahead scheduler; ticks of one note-unit drive both click and notes
 app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, inlays, sidedots, map, bg (shape), query, quiz, shade, pin (string names), mute (x on a chord's unplayed strings), ghost (next 2), heard (listening), live; view = viewBox pan
 app/js/tabstrip.js    canvas tab strip scrolling past a fixed playhead
@@ -35,7 +35,7 @@ app/js/listen.js      audio input: detectPitch() (YIN), Listener (stable note, f
 app/js/main.js        settings (localStorage key ft-settings), transport, keyboard, viewWindow(), listening, rAF loop
 ```
 
-Event model: `{ notes:[{s,f}], units, root, minor?, blue?, shape?, label?, chord?, shift? }`. `shift` marks a shape-change note (ghost ring gets a "shift" tag). `minor` makes the b3 take the 3rd's colour (and label b3 / "Minor 3rd"); `blue` gives the b5 role `b` (violet, label b5, "Blue note"). `units` is in the selected note value (8ths default). `root` is a pitch class (C=0) and sets role colours (root/3rd/5th). Full chords add `name` ("E", "C#m"), `mute` (strings not played, drawn as x one fret below the chord) and `strum` (a strummed chord: the now line shows the chord name, Listen never scores it because it hears one note at a time, and one Step press skips repeats of it).
+Event model: `{ notes:[{s,f}], units, root, minor?, blue?, shape?, label?, chord?, shift? }`. `shift` marks a shape-change note (ghost ring gets a "shift" tag). `minor` makes the b3 take the 3rd's colour (and label b3 / "Minor 3rd"); `blue` gives the b5 role `b` (violet, label b5, "Blue note"). `units` is in the selected note value (8ths default). `root` is a pitch class (C=0) and sets role colours (root/3rd/5th). Full chords add `name` ("E", "C#m"), `mute` (strings not played, drawn as x one fret below the chord) and `strum` (a strummed chord: the now line shows the chord name, Listen never scores it because it hears one note at a time, and one Step press skips repeats of it). Open chords also carry `chordNotes` (the whole chord) and a `finger` on each note (`'1'`-`'4'`, `'o'` open).
 
 ## Shapes
 
@@ -52,6 +52,15 @@ Other keys never add fingering data: a shape slides along the neck. A shape id i
 ## CAGED chords
 
 `CAGED` in chords.js holds one chord per shape name, written in E, low E to high e (`'x x 2 4 5 4'`). `chordInShape(id, key)` looks the chord up by the first word of the shape's label and finds where it fits inside that shape, so majors work in the major shapes and the major pentatonic boxes, minors in the minor pentatonic and blues boxes. `chordShapes(key, scale)` gives the shapes: natural minor uses the pentatonic boxes, because its Dm-shape chord doesn't fit inside any of its scale shapes (so it has no chord-scale drill either). Drills (exercises.js, `kind: 'chord'`): `caged-five` (pick then strum, one bar per shape, up and back) and `caged-scale` (strum, shape root to root, strum; the strums pad each shape to whole bars). `checkChords()` (`[chords]`) checks every key and scale.
+
+## Open chords
+
+`OPEN` in chords.js: frets and fingers per chord, low E to high e. The teacher's fingering wins; G is 3-2-o-o-o-4 and A is 1-2-3 until the owner says otherwise. Ask before changing it. The stay / slide tags and the now-line sentence (`describeChange`: "index and middle stay down") are worked out from the fingers, so a new fingering updates them. `OPEN_DRILLS` lists chord names per tonic for major and minor types (pentatonic and blues follow the tonic's type): two names = a change, more = a progression. Open chords don't transpose, so keys without an entry have no "Open chord changes" group, and changing key moves to the new key's first drill (`keepExercise()`).
+
+- An exercise's `menu` (`pattern` | `strum`) names the setting its `build()` gets; `MENUS` fills the header's fourth select, which is hidden without one. `STRUMS`: 4, 2 or 1 strums per chord (quarter notes), or pick then strum. The sequence repeats until it fills whole bars, so the accent stays on beat 1.
+- While strumming, the ghost is the whole next chord, its label inside the ring and `stay` / `slide` tags on fingers; the background is only the current chord. While picking, ghosts are the next two notes as usual.
+- Dot label "Fingers" (setting `fingers`, on top of `labels`) shows only for exercises with `fingers: true`.
+- Marks at fret 0 sit on the panel, not the wood: colour them with `onNeck(f)` in fretboard.js or they vanish in light mode.
 
 ## Page layout
 
@@ -116,5 +125,5 @@ Load http://localhost:8080, check the browser console for errors, and play at le
 ## Roadmap
 
 1. Feature tweaks (the owner's list): C = note map (Off / Scale notes / All notes, key as a variable); D = a query box ("all the A's", "thirds in E major", "b7") parsed locally with a small fixed grammar, no LLM/API, highlighting on the note-map layer.
-2. Listening is in (see Listening). Next: tune the gate/lag on the owner's iRig HD X, listening in the quiz (play the note to answer), per-note timing feedback (early/late). Strummed chords (polyphonic detection) stay out of scope.
+2. Listening is in (see Listening). Next: tune the gate/lag on the owner's iRig HD X, listening in the quiz (play the note to answer), per-note timing feedback (early/late). Checking strummed chords (polyphonic detection) stay out of scope.
 3. New homework as lessons progress. All 12 keys of major, natural minor, minor pentatonic, blues and major pentatonic are done. Possible next: an across-the-neck route through the five boxes (shift points need the owner's OK), harmonic/melodic minor, i-iv-v or a 12-bar blues.

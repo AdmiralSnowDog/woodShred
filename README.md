@@ -10,7 +10,12 @@ Skunkworks guitar practice app: woodshed slowly, then shred. Exercises play on a
 
 Controls include tempo, 8ths or quarters, count-in, looping, a step mode (advance one note at a time), an optional reference tone, a "speed up" ladder that raises the tempo every few loops, and a neck view: the full 22-fret neck, one that follows the current shape, or a fixed fret range.
 
-Current content: lesson homework for the week of Dec 8, 2026, playable in any of the 12 major keys (pick one in the header; written in E). E major in five CAGED shapes (up and down, root to root, in 3rds) plus a 3-octave run across the neck through all of them, E triad inversions on G-B-e and D-G-B, and a voice-led E-A-B-E progression.
+Current content: lesson homework for the week of Dec 8, 2026, playable in any of the 12 major keys (pick one in the header; written in E). E major in five CAGED shapes (up and down, root to root, in 3rds) plus a 3-octave run across the neck through all of them, E triad inversions on G-B-e and D-G-B, and a voice-led E-A-B-E progression. Natural minor, pentatonic and blues scales are in the Scale menu.
+
+Chord practice:
+
+- **CAGED chords** (every key): the key's chord in all five places, and a chord-scale-chord drill that ties each chord to its scale shape.
+- **Open chord changes** (C, G, D, A and E major; A, E and D minor): two-chord changes and progressions. The next chord shows as ghost rings, fingers that stay or slide are tagged, and the Fingers labels show which finger goes where.
 
 ## Run it
 
@@ -44,6 +49,7 @@ app/
   index.html        page shell and controls
   styles.css
   js/theory.js      notes, pitch math, CAGED shape data
+  js/chords.js      CAGED and open chord data, with fingerings
   js/exercises.js   exercise generators and the catalog  <- add homework here
   js/audio.js       Web Audio timing engine, click and reference tone
   js/fretboard.js   SVG neck renderer
@@ -74,7 +80,7 @@ Everything is scheduled on the Web Audio clock with a short lookahead, one tick 
 ## Roadmap
 
 - Listening in the quiz, early/late timing feedback.
-- Minor keys, pentatonic and blues scales (all 12 major keys are in).
+- An across-the-neck run through the pentatonic boxes.
 
 ## Support
 

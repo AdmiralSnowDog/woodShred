@@ -17,6 +17,9 @@ const Y = s => T + (s - 1) * G;
 const fretLeft = f => f <= 0 ? 0 : L + (f - 1) * W;   // left edge of fret f's space
 const fretRight = f => L + f * W;
 
+// Plain marks: light on the wood, the page's ink at the open strings (which sit on the panel).
+const onNeck = f => f === 0 ? 'currentColor' : '#f4efe6';
+
 const DOTS = [3, 5, 7, 9, 15, 17, 19, 21].filter(f => f <= FRETS);
 const DOUBLE = [12, 24].filter(f => f <= FRETS);
 const BOLD = new Set([0, ...DOTS, ...DOUBLE]);
@@ -127,7 +130,7 @@ export class Fretboard {
   setMutes(spots) {
     this.mute.innerHTML = spots.map(n => {
       const x = X(n.f), y = Y(n.s), r = 5.5;
-      return `<path d="M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}" stroke="#efe6d6" stroke-width="2.6" stroke-linecap="round" opacity=".8"/>`;
+      return `<path d="M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}" stroke="${onNeck(n.f)}" stroke-width="2.6" stroke-linecap="round" opacity=".8"/>`;
     }).join('');
   }
 
@@ -187,10 +190,14 @@ export class Fretboard {
   }
 
   // next: array of arrays of notes (lookahead 1, 2...). A note with .shift gets a "shift" tag.
+  // A note with .tag (the whole next chord, open chord changes) shows that instead of the
+  // lookahead number ("stay", "slide" or nothing) and its label inside the ring.
   setGhosts(next) {
     this.ghost.innerHTML = next.map((notes, k) => notes.map(n =>
       `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="${15 - k * 2}" fill="none" stroke="${ROLE_COLOR[n.role]}" stroke-width="${3 - k}" stroke-dasharray="${k ? '3 4' : '0'}" opacity="${0.9 - k * 0.3}"/>` +
-      `<text x="${X(n.f) + 15}" y="${Y(n.s) - 11}" font-size="11" font-weight="700" fill="currentColor" opacity="${0.85 - k * 0.3}">${k + 1}${n.shift ? ' shift' : ''}</text>`
+      (n.tag == null ? `<text x="${X(n.f) + 15}" y="${Y(n.s) - 11}" font-size="11" font-weight="700" fill="currentColor" opacity="${0.85 - k * 0.3}">${k + 1}${n.shift ? ' shift' : ''}</text>`
+        : `<text x="${X(n.f)}" y="${Y(n.s) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${onNeck(n.f)}">${n.label}</text>` +
+          (n.tag ? `<text x="${X(n.f) + 17}" y="${Y(n.s) - 8}" font-size="11" font-weight="700" fill="#f4efe6">${n.tag}</text>` : ''))
     ).join('')).join('');
   }
 

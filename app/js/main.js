@@ -1,7 +1,7 @@
 // UI wiring: settings, transport, keyboard, and the animation loop.
 import { KEYS, SCALES, MINOR_KEYS, tonics, tonicName, pc, midi, chordRole, roleLabel, shapeAt, shapeNotes, checkShapes, scaleSet, keyDegree, spell, plainName } from './theory.js';
-import { exercisesFor, PATTERNS, checkRoutes, checkTriads } from './exercises.js';
-import { checkChords } from './chords.js';
+import { exercisesFor, MENUS, checkRoutes, checkTriads } from './exercises.js';
+import { checkChords, fingerMove, describeChange } from './chords.js';
 import { Engine } from './audio.js';
 import { Fretboard, ROLE_COLOR, NECK_FRETS } from './fretboard.js';
 import { TabStrip } from './tabstrip.js';
@@ -10,7 +10,7 @@ import { Listener, checkListen } from './listen.js';
 import { quizSpots, nextQuestion, record, weakness, loadStats, saveStats, noteFromText, checkQuiz, DEGREE_ANSWERS } from './quiz.js';
 
 const $ = id => document.getElementById(id);
-const DEFAULTS = { ex: 'scale-D', pattern: 'updown', bpm: 70, nv: '8', click: true, tone: false, countIn: true,
+const DEFAULTS = { ex: 'scale-D', pattern: 'updown', strum: 's4', fingers: false, bpm: 70, nv: '8', click: true, tone: false, countIn: true,
   loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120,
   view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', scale: 'major', noteMap: 'off', inlays: true, sideDots: true,
   quizType: 'name', quizNotes: 'nat', quizString: 0, quizHeat: false,
@@ -42,8 +42,11 @@ const ROLE_NAME = { r: 'Root', t: '3rd', f: '5th', b: 'Blue note' };
 const roleName = (r, minor) => r === 't' && minor ? 'Minor 3rd' : ROLE_NAME[r];
 const roleOf = (e, n) => chordRole(pc(n.s, n.f), e.root, e.minor, e.blue);
 const isChordEx = () => ex.kind !== 'scale';
+// Fingers (a third dot label) only exists where the exercise has a fingering: open chords.
+const showFingers = () => S.fingers && !!ex.fingers;
 function labelOf(e, n) {
   const p = pc(n.s, n.f);
+  if (n.finger && showFingers()) return n.finger === 'o' ? '○' : n.finger;
   if (S.labels === 'n') return nm(p);
   return isChordEx() ? (roleLabel(chordRole(p, e.root, e.minor, e.blue), e.minor) || keyDegree(p, e.root, S.scale)) : keyDegree(p, keyRoot(), S.scale);
 }
@@ -59,11 +62,34 @@ const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n), sh
 function build() {
   ex = EXS.find(x => x.id === S.ex) || EXS[0];
   S.ex = ex.id; // a saved id that no longer exists falls back to the first exercise
-  events = ex.build(S.pattern);
+  events = ex.build(S[ex.menu]);
   eng.unitBeats = S.nv === '4' ? 1 : 0.5;
   eng.load(events);
   stepIdx = 0; stepPos = 0; shownIdx = null; shownBg = null; shownMap = null;
-  $('patternWrap').hidden = !ex.usesPattern;
+  fillMenu();
+  syncLabels();
+}
+// The header's fourth select: the scale patterns, the strumming for open chords, or hidden.
+function fillMenu() {
+  const m = MENUS[ex.menu], sel = $('pattern');
+  $('patternWrap').hidden = !m;
+  if (!m) return;
+  if (sel.dataset.menu !== ex.menu) {
+    sel.dataset.menu = ex.menu;
+    $('patternLbl').textContent = m.label;
+    sel.innerHTML = Object.entries(m.options).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
+  }
+  sel.value = S[ex.menu];
+}
+function syncLabels() {
+  const fing = showFingers() && S.mode !== 'quiz', press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
+  $('lblF').hidden = !ex.fingers || S.mode === 'quiz';
+  press('lblF', fing); press('lblN', !fing && S.labels === 'n'); press('lblD', !fing && S.labels === 'd');
+}
+// The first event of the next different chord after event i (open chord changes).
+function nextChord(i) {
+  for (let k = 1; k < events.length; k++) { const x = events[(i + k) % events.length]; if (x.name !== events[i].name) return x; }
+  return events[i];
 }
 
 function backgroundFor(i) {
@@ -72,6 +98,8 @@ function backgroundFor(i) {
     const key = e.shape;
     return { key: 'shape-' + key + S.labels, band: shapeAt(key), notes: shapeNotes(key).map(n => decorate(e, n)) };
   }
+  // Open chords: the current chord only, since the next one shows as ghost rings.
+  if (e.chordNotes) return { key: ['chord', e.name, S.key, S.scale, S.labels, showFingers()].join('-'), band: null, notes: e.chordNotes.map(n => decorate(e, n)) };
   // Triads/progressions: show every position the exercise visits, dimmed.
   const seen = new Map();
   events.forEach(ev => ev.notes.forEach(n => { const k = n.s + ':' + n.f; if (!seen.has(k)) seen.set(k, decorate(ev, n)); }));
@@ -177,7 +205,13 @@ function show(i) {
   }
   const live = i < 0 ? [] : e.notes.map(n => decorate(e, n));
   const after = i < 0 ? [0, 1] : [1, 2];
-  const ghosts = after.map(k => events[(idx + k) % events.length]).filter(Boolean).map(ev => ev.notes.map(n => decorate(ev, n)));
+  let ghosts = after.map(k => events[(idx + k) % events.length]).filter(Boolean).map(ev => ev.notes.map(n => decorate(ev, n)));
+  // Strumming an open chord: the ghost is the whole next chord, with the fingers that stay or
+  // slide tagged. Strings open in both chords need no ring.
+  const to = e.chordNotes && nextChord(idx);
+  if (to && i < 0) ghosts = [e.chordNotes.map(n => ({ ...decorate(e, n), tag: '' }))];
+  else if (to && e.strum) ghosts = [to.chordNotes.map(n => ({ ...decorate(to, n), tag: fingerMove(e.chordNotes, n) }))
+    .filter(n => n.f || !e.chordNotes.some(x => x.s === n.s && !x.f))];
   fb.setLive(live, i);
   fb.setGhosts(ghosts);
   fb.setWindow(viewWindow(idx));
@@ -196,10 +230,10 @@ function show(i) {
   // which, so the two keys bind together.
   const twin = sh && SCALES[S.scale === 'minor' && sh.family === 'pent' ? 'minpent' : S.scale].twin, tk = twin && (keyRoot() + twin[1]) % 12;
   const relNote = twin ? `Same shapes as ${tonicName(tk, twin[0])} ${SCALES[twin[0]].name}` : '';
-  $('nowSource').textContent = sh ? [relNote, sh.source].filter(Boolean).join(' · ') : '';
+  $('nowSource').textContent = sh ? [relNote, sh.source].filter(Boolean).join(' · ') : to ? `To ${to.name}: ${describeChange(e.chordNotes, to.chordNotes)}` : '';
   const after1 = events[(idx + 1) % events.length];
-  const nx = after1.strum ? after1.name + ' chord' : ghosts[0] ? ghosts[0].map(n => nm(pc(n.s, n.f))).join(' ') : '';
-  $('nowNext').textContent = i < 0 ? names.join(' ') : nx;
+  const nx = to && e.strum ? to.name : after1.strum ? after1.name + ' chord' : ghosts[0] ? ghosts[0].map(n => nm(pc(n.s, n.f))).join(' ') : '';
+  $('nowNext').textContent = i < 0 ? (shownEv.strum ? shownEv.name : names.join(' ')) : nx;
 }
 
 function currentIndex(pos) {
@@ -564,10 +598,9 @@ function fillSelects() {
   const groups = [...new Set(EXS.map(x => x.group))];
   $('exercise').innerHTML = groups.map(g => `<optgroup label="${g}">` +
     EXS.filter(x => x.group === g).map(x => `<option value="${x.id}">${x.title}</option>`).join('') + '</optgroup>').join('');
-  $('pattern').innerHTML = Object.entries(PATTERNS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
 }
 function syncUI() {
-  $('key').value = S.key; $('scale').value = S.scale; $('exercise').value = S.ex; $('pattern').value = S.pattern;
+  $('key').value = S.key; $('scale').value = S.scale; $('exercise').value = S.ex;
   setBpm(S.bpm);
   ['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).checked = S[k]);
   fb.setMarkers(S.inlays, S.sideDots);
@@ -576,7 +609,7 @@ function syncUI() {
   $('ladStep').value = S.ladStep; $('ladEvery').value = S.ladEvery; $('ladMax').value = S.ladMax;
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
   press('nv8', S.nv === '8'); press('nv4', S.nv === '4');
-  press('lblN', S.labels === 'n'); press('lblD', S.labels === 'd');
+  syncLabels();
   press('modePlay', S.mode === 'play'); press('modeStep', S.mode === 'step'); press('modeQuiz', S.mode === 'quiz');
   const quiz = S.mode === 'quiz';
   document.querySelector('.stage').classList.toggle('quiz', quiz);
@@ -615,22 +648,24 @@ function setMode(m) {
   if (m === 'step') stepPos = events[stepIdx].start;
 }
 
+// An exercise the new key or scale doesn't have (open chords, mostly): the first in the same group, or the first of all.
+const keepExercise = () => { if (!EXS.some(x => x.id === S.ex)) S.ex = (EXS.find(x => x.group === ex.group) || EXS[0]).id; };
 // Key / scale: rebuild the catalog (same exercise ids), re-run any Find query against it.
 // Changing the scale keeps the tonic: E major -> E minor.
 $('key').addEventListener('change', e => {
-  S.key = e.target.value; EXS = exercisesFor(keyRoot(), S.scale); fillSelects();
+  S.key = e.target.value; EXS = exercisesFor(keyRoot(), S.scale); fillSelects(); keepExercise();
   set('key', S.key, true);
   if (query) runQuery($('find').value);
 });
 $('scale').addEventListener('change', e => {
   const tonic = keyRoot();
   S.scale = e.target.value; S.key = tonicName(tonic, S.scale); EXS = exercisesFor(tonic, S.scale); fillSelects();
-  if (!EXS.some(x => x.id === S.ex)) S.ex = EXS[0].id;   // e.g. a major shape -> the first box
+  keepExercise();   // e.g. a major shape -> the first box
   set('scale', S.scale, true);
   if (query) runQuery($('find').value);
 });
 $('exercise').addEventListener('change', e => set('ex', e.target.value, true));
-$('pattern').addEventListener('change', e => set('pattern', e.target.value, true));
+$('pattern').addEventListener('change', e => set(ex.menu, e.target.value, true));
 $('play').addEventListener('click', () => running ? stop() : start());
 $('modePlay').addEventListener('click', () => setMode('play'));
 $('modeStep').addEventListener('click', () => setMode('step'));
@@ -655,7 +690,10 @@ $('slower').addEventListener('click', () => setBpm(S.bpm - 2));
 $('faster').addEventListener('click', () => setBpm(S.bpm + 2));
 $('nv8').addEventListener('click', () => set('nv', '8', true));
 $('nv4').addEventListener('click', () => set('nv', '4', true));
-$('lblN').addEventListener('click', () => set('labels', 'n'));
+// Names / Degrees / Fingers. Fingers stays remembered while an exercise without fingerings is on.
+const setLabels = l => { if (ex.fingers) S.fingers = false; set('labels', l); };
+$('lblN').addEventListener('click', () => setLabels('n'));
+$('lblF').addEventListener('click', () => set('fingers', true));
 $('viewFull').addEventListener('click', () => set('view', 'full'));
 $('viewFollow').addEventListener('click', () => set('view', 'follow'));
 $('viewRange').addEventListener('click', () => set('view', 'range'));
@@ -672,7 +710,7 @@ $('mapAll').addEventListener('click', () => set('noteMap', 'all'));
   S.rangeFrom = a; S.rangeTo = b; save(); syncUI(); shownIdx = null;
   if (S.mode === 'quiz') newQuestion();
 }));
-$('lblD').addEventListener('click', () => set('labels', 'd'));
+$('lblD').addEventListener('click', () => setLabels('d'));
 ['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).addEventListener('change', e => set(k, e.target.checked)));
 $('volume').addEventListener('input', e => { S.volume = +e.target.value; eng.setVolume(S.volume); save(); });
 ['ladStep', 'ladEvery', 'ladMax'].forEach(k => $(k).addEventListener('change', e => {
