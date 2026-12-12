@@ -46,14 +46,14 @@ export class Fretboard {
       o += `<line x1="${L - 44}" x2="${L + FRETS * W}" y1="${Y(s)}" y2="${Y(s)}" stroke="#d9d1c1" stroke-width="${0.9 + s * 0.32}"/>`;
     for (let f = 0; f <= FRETS; f++)
       o += `<text x="${X(f)}" y="${HEIGHT - 10}" text-anchor="middle" font-size="12.5" fill="currentColor" opacity="${BOLD.has(f) ? .9 : .45}">${f}</text>`;
-    o += `<g class="map"></g><g class="bg"></g><g class="query"></g><g class="quiz"></g><g class="shade"></g>`;
+    o += `<g class="map"></g><g class="bg"></g><g class="query"></g><g class="quiz"></g><g class="mute"></g><g class="shade"></g>`;
     // String names stay on the left edge of the view while the neck pans under them.
     o += `<g class="pin"><rect x="0" y="${T - 16}" width="${PIN - 4}" height="${5 * G + 32}" fill="var(--panel)" opacity=".92"/>` +
       ['e', 'B', 'G', 'D', 'A', 'E'].map((n, i) => `<text x="10" y="${Y(i + 1) + 4}" font-size="12" fill="currentColor" opacity=".6">${n}</text>`).join('') + `</g>`;
     o += `<g class="ghost"></g><g class="heard"></g><g class="live"></g></svg>`;
     el.innerHTML = o;
     this.svg = el.querySelector('svg');
-    for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'query', 'quiz', 'shade', 'pin', 'ghost', 'heard', 'live']) this[k] = el.querySelector('.' + k);
+    for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'query', 'quiz', 'mute', 'shade', 'pin', 'ghost', 'heard', 'live']) this[k] = el.querySelector('.' + k);
 
     // View state: current and target viewBox x/width, in SVG units.
     this.vx = 0; this.vw = WIDTH; this.win = null; this.snapNext = true;
@@ -121,6 +121,14 @@ export class Fretboard {
         (strong ? ` stroke="#fff" stroke-width="1.2" stroke-opacity=".55"` : '') + `/>` +
       `<text x="${X(n.f)}" y="${Y(n.s) + 3.8}" text-anchor="middle" font-size="9.5" font-weight="${strong ? 700 : 600}" fill="${ROLE_TEXT[n.role]}" opacity="${strong ? .9 : .75}">${n.label}</text>`
     ).join('');
+  }
+
+  // Strings a chord leaves out: an x just below the chord's lowest fret, as on a chord chart.
+  setMutes(spots) {
+    this.mute.innerHTML = spots.map(n => {
+      const x = X(n.f), y = Y(n.s), r = 5.5;
+      return `<path d="M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}" stroke="#efe6d6" stroke-width="2.6" stroke-linecap="round" opacity=".8"/>`;
+    }).join('');
   }
 
   // Note map: [{s,f,role,label,inKey}]. Key notes: smaller and softer than shape notes,

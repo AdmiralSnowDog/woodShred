@@ -25,8 +25,9 @@ app/index.html        shell + controls (ids are referenced from main.js)
 app/styles.css        theme tokens: --root red, --third blue, --fifth gold, --blue violet (blue note), --wood rosewood
 app/js/theory.js      pitch math (strings 1=high e .. 6=low E), KEYS, SCALES/MINOR_KEYS/tonics(), spell(), scaleSet/keyDegree, shape tables (major shapes in E major, pentatonic boxes in E minor pent), shapeAt/shapesForKey/scaleShapes, checkShapes()
 app/js/exercises.js   generators (upDown, rootToRoot, thirds, ROUTES across the neck, triad cycles, I-IV-V) + exercisesFor(key) catalog, checkRoutes/checkTriads
+app/js/chords.js      full-chord data: CAGED (the chord inside each shape), chordInShape(id, key), checkChords()
 app/js/audio.js       Engine: Web Audio lookahead scheduler; ticks of one note-unit drive both click and notes
-app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, inlays, sidedots, map, bg (shape), query, quiz, shade, pin (string names), ghost (next 2), heard (listening), live; view = viewBox pan
+app/js/fretboard.js   SVG neck (NECK_FRETS = 22), layers: band, inlays, sidedots, map, bg (shape), query, quiz, shade, pin (string names), mute (x on a chord's unplayed strings), ghost (next 2), heard (listening), live; view = viewBox pan
 app/js/tabstrip.js    canvas tab strip scrolling past a fixed playhead
 app/js/query.js       "Find on neck" grammar: parseQuery(text, keyRoot), checkQueries() self-test
 app/js/quiz.js        recall quiz: quizSpots, nextQuestion (weighted by weak spots), record/weakness stats, checkQuiz()
@@ -34,7 +35,7 @@ app/js/listen.js      audio input: detectPitch() (YIN), Listener (stable note, f
 app/js/main.js        settings (localStorage key ft-settings), transport, keyboard, viewWindow(), listening, rAF loop
 ```
 
-Event model: `{ notes:[{s,f}], units, root, minor?, blue?, shape?, label?, chord?, shift? }`. `shift` marks a shape-change note (ghost ring gets a "shift" tag). `minor` makes the b3 take the 3rd's colour (and label b3 / "Minor 3rd"); `blue` gives the b5 role `b` (violet, label b5, "Blue note"). `units` is in the selected note value (8ths default). `root` is a pitch class (C=0) and sets role colours (root/3rd/5th).
+Event model: `{ notes:[{s,f}], units, root, minor?, blue?, shape?, label?, chord?, shift? }`. `shift` marks a shape-change note (ghost ring gets a "shift" tag). `minor` makes the b3 take the 3rd's colour (and label b3 / "Minor 3rd"); `blue` gives the b5 role `b` (violet, label b5, "Blue note"). `units` is in the selected note value (8ths default). `root` is a pitch class (C=0) and sets role colours (root/3rd/5th). Full chords add `name` ("E", "C#m"), `mute` (strings not played, drawn as x one fret below the chord) and `strum` (a strummed chord: the now line shows the chord name, Listen never scores it because it hears one note at a time, and one Step press skips repeats of it).
 
 ## Shapes
 
@@ -47,6 +48,10 @@ Shape data lives in `SHAPE_TABLES` in `theory.js`, one table per shape: `frets` 
 Pentatonic boxes are tables with `family: 'pent'`, written in E minor pentatonic: `Dm` `Cm` `Am` `Gm` `Em12` (Box 2, 3, 4, 5, 1 in `source`) and the variant `Emopen`. Each also has `major` (its name in major pentatonic: Em = G shape, Dm = E, Cm = D, Am = C, Gm = A), `blue` (where blues adds the b5) and `bb` (the blues window end when the blue note stretches it). A loop after the tables derives the blues boxes (`'Dmb'`, family `blues`) and major pentatonic boxes (`'DmM'`, family `majpent`); `SHAPE_ORDERS[family]` lists each family's cycle. Exercise ids drop the `b`/`M`, so a box keeps its exercise when you switch between those three scales.
 
 Other keys never add fingering data: a shape slides along the neck. A shape id is the table key plus a fret offset (`'D'`, `'D+3'`, `'E12-9'`); `shapeAt(id)` returns the moved shape (frets, window, label) and every shape lookup goes through it. `shapesForKey(key, family)` puts each cycle shape at the lowest place with no open strings (window starting at fret 1+), sorted low to high, which in E gives D C A G E(12); in G it's E D C A G. Variants only appear where they don't repeat a cycle shape (the open E shape: only in E). Labels drop "(12)" and say "(open)" only when the moved shape uses open strings; the UI adds "frets a–b". `scaleShapes(tonic, scale)` gets a scale's shapes from its tonic (through `shapeAt` and `family` in `SCALES`). `checkShapes()` checks every key of major, minor pentatonic, blues and major pentatonic.
+
+## CAGED chords
+
+`CAGED` in chords.js holds one chord per shape name, written in E, low E to high e (`'x x 2 4 5 4'`). `chordInShape(id, key)` looks the chord up by the first word of the shape's label and finds where it fits inside that shape, so majors work in the major shapes and the major pentatonic boxes, minors in the minor pentatonic and blues boxes. `chordShapes(key, scale)` gives the shapes: natural minor uses the pentatonic boxes, because its Dm-shape chord doesn't fit inside any of its scale shapes (so it has no chord-scale drill either). Drills (exercises.js, `kind: 'chord'`): `caged-five` (pick then strum, one bar per shape, up and back) and `caged-scale` (strum, shape root to root, strum; the strums pad each shape to whole bars). `checkChords()` (`[chords]`) checks every key and scale.
 
 ## Page layout
 

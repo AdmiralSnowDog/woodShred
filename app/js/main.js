@@ -1,6 +1,7 @@
 // UI wiring: settings, transport, keyboard, and the animation loop.
 import { KEYS, SCALES, MINOR_KEYS, tonics, tonicName, pc, midi, chordRole, roleLabel, shapeAt, shapeNotes, checkShapes, scaleSet, keyDegree, spell, plainName } from './theory.js';
 import { exercisesFor, PATTERNS, checkRoutes, checkTriads } from './exercises.js';
+import { checkChords } from './chords.js';
 import { Engine } from './audio.js';
 import { Fretboard, ROLE_COLOR, NECK_FRETS } from './fretboard.js';
 import { TabStrip } from './tabstrip.js';
@@ -22,6 +23,7 @@ const save = () => { try { localStorage.setItem('ft-settings', JSON.stringify(S)
 for (const p of checkShapes()) console.warn('[shapes]', p);
 for (const p of checkRoutes()) console.warn('[routes]', p);
 for (const p of checkTriads()) console.warn('[triads]', p);
+for (const p of checkChords()) console.warn('[chords]', p);
 for (const p of checkQueries()) console.warn('[query]', p);
 for (const p of checkQuiz()) console.warn('[quiz]', p);
 for (const p of checkListen()) console.warn('[listen]', p);
@@ -44,6 +46,12 @@ function labelOf(e, n) {
   const p = pc(n.s, n.f);
   if (S.labels === 'n') return nm(p);
   return isChordEx() ? (roleLabel(chordRole(p, e.root, e.minor, e.blue), e.minor) || keyDegree(p, e.root, S.scale)) : keyDegree(p, keyRoot(), S.scale);
+}
+// Where a chord's muted strings get their x: one fret below its lowest note (at the nut for open chords).
+function muteSpots(e) {
+  if (!e.mute) return [];
+  const block = events.filter(x => x.label === e.label).flatMap(x => x.notes.map(n => n.f));
+  return e.mute.map(s => ({ s, f: Math.max(0, Math.min(...block) - 1) }));
 }
 const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n), shift: !!e.shift });
 
@@ -160,10 +168,12 @@ function show(i) {
     fb.setBackground(bg.notes, S.noteMap !== 'off');
     if (bg.band) fb.setBand(bg.band.a, bg.band.b, bg.band.label); else fb.setBand(null);
   }
-  const mapKey = [S.noteMap, S.labels, S.key, S.scale, e.root, bg.key].join('|');
+  const mutes = muteSpots(e);
+  fb.setMutes(mutes);
+  const mapKey = [S.noteMap, S.labels, S.key, S.scale, e.root, bg.key, e.mute ? e.label : ''].join('|');
   if (mapKey !== shownMap) {
     shownMap = mapKey;
-    fb.setMap(S.noteMap === 'off' ? [] : mapNotes(e, new Set(bg.notes.map(n => n.s + ':' + n.f))));
+    fb.setMap(S.noteMap === 'off' ? [] : mapNotes(e, new Set([...bg.notes, ...mutes].map(n => n.s + ':' + n.f))));
   }
   const live = i < 0 ? [] : e.notes.map(n => decorate(e, n));
   const after = i < 0 ? [0, 1] : [1, 2];
@@ -174,20 +184,21 @@ function show(i) {
   // Now-playing panel
   const shownEv = i < 0 ? events[0] : e;
   const names = shownEv.notes.map(n => nm(pc(n.s, n.f)));
-  $('nowNote').textContent = i < 0 ? 'Ready' : (shownEv.chord ? names.join(' ') : names[0]);
+  $('nowNote').textContent = i < 0 ? 'Ready' : (shownEv.strum ? shownEv.name : shownEv.chord ? names.join(' ') : names[0]);
   const r = shownEv.notes.length === 1 ? roleOf(shownEv, shownEv.notes[0]) : 'chord';
   const roleEl = $('nowRole');
   roleEl.dataset.r = r;
   roleEl.textContent = i < 0 ? '' : r === 'chord' ? 'Chord' :
-    (roleName(r, shownEv.minor) || (isChordEx() ? '' : 'Degree ' + keyDegree(pc(shownEv.notes[0].s, shownEv.notes[0].f), keyRoot(), S.scale)));
+    (roleName(r, shownEv.minor) || (isChordEx() && !shownEv.shape ? '' : 'Degree ' + keyDegree(pc(shownEv.notes[0].s, shownEv.notes[0].f), keyRoot(), S.scale)));
   const sh = shownEv.shape && shapeAt(shownEv.shape);
   $('nowLabel').textContent = shownEv.label || (sh ? `${sh.label} · frets ${sh.a}–${sh.b}` : ex.title);
   // Minor plays its relative major's shapes (pentatonic: the twin pentatonic's boxes): say
   // which, so the two keys bind together.
-  const twin = sh && SCALES[S.scale].twin, tk = twin && (keyRoot() + twin[1]) % 12;
+  const twin = sh && SCALES[S.scale === 'minor' && sh.family === 'pent' ? 'minpent' : S.scale].twin, tk = twin && (keyRoot() + twin[1]) % 12;
   const relNote = twin ? `Same shapes as ${tonicName(tk, twin[0])} ${SCALES[twin[0]].name}` : '';
   $('nowSource').textContent = sh ? [relNote, sh.source].filter(Boolean).join(' · ') : '';
-  const nx = ghosts[0] ? ghosts[0].map(n => nm(pc(n.s, n.f))).join(' ') : '';
+  const after1 = events[(idx + 1) % events.length];
+  const nx = after1.strum ? after1.name + ' chord' : ghosts[0] ? ghosts[0].map(n => nm(pc(n.s, n.f))).join(' ') : '';
   $('nowNext').textContent = i < 0 ? names.join(' ') : nx;
 }
 
@@ -219,7 +230,9 @@ function applyEngine() {
 }
 function step(d) {
   if (S.mode !== 'step') return;
-  stepIdx = (stepIdx + d + events.length) % events.length;
+  const from = events[stepIdx];
+  do stepIdx = (stepIdx + d + events.length) % events.length;
+  while (from.strum && events[stepIdx].strum && events[stepIdx].label === from.label && events[stepIdx] !== from);   // one step per strummed chord
   stepArmedAt = performance.now();   // listening: the next note needs a new pluck
   if (S.tone) { eng.ensure(); eng.unitBeats = S.nv === '4' ? 1 : 0.5; eng.playEvent(events[stepIdx], eng.now + 0.01); }
 }
@@ -302,20 +315,20 @@ function scoreFrame(r) {
   if (!p) return;
   const posL = p.pos - LAG / eng.unitSec, early = Math.min(0.5, 0.25 / eng.unitSec);
   if (p.iter !== hitIter) {   // new loop: close out the last one, forget older ones
-    for (let i = lastFinal + 1; i < events.length; i++) if (!hitMarks.has(`${hitIter}:${i}`)) hitMarks.set(`${hitIter}:${i}`, 'miss');
+    for (let i = lastFinal + 1; i < events.length; i++) if (!events[i].strum && !hitMarks.has(`${hitIter}:${i}`)) hitMarks.set(`${hitIter}:${i}`, 'miss');
     for (const k of [...hitMarks.keys()]) if (+k.split(':')[0] < p.iter - 1) hitMarks.delete(k);
     hitIter = p.iter; lastFinal = -1;
   }
   if (posL < 0) return;
   for (let i = lastFinal + 1; i < events.length && events[i].start + events[i].units <= posL; i++) {
-    if (!hitMarks.has(`${hitIter}:${i}`)) hitMarks.set(`${hitIter}:${i}`, 'miss');
+    if (!events[i].strum && !hitMarks.has(`${hitIter}:${i}`)) hitMarks.set(`${hitIter}:${i}`, 'miss');
     lastFinal = i;
   }
   if (r.stable == null) return;
   const iL = currentIndex(posL);
   for (const i of [iL, iL + 1]) {
     const e = events[i], k = `${hitIter}:${i}`;
-    if (!e || hitMarks.get(k) === 'hit') continue;
+    if (!e || e.strum || hitMarks.get(k) === 'hit') continue;   // strums: several notes at once, not scored
     const inWin = x => x >= e.start - early && x < e.start + e.units;
     if (inWin(posL) && inWin(lastFreshPos) && matches(r.stable, e)) { hitMarks.set(k, 'hit'); break; }
   }
@@ -374,7 +387,7 @@ const askLabel = p => S.labels === 'n' ? quizName(p) : keyDegree(p, keyRoot(), S
 const heatColor = w => w < 0.2 ? '#3a9a5b' : w < 0.45 ? '#9bb04a' : w < 0.7 ? '#e0a526' : '#d9412b';
 
 function enterQuiz() {
-  fb.setBand(null); fb.setBackground([]); fb.setGhosts([]); fb.setLive([]); fb.setMap([]); fb.setQuery([]);
+  fb.setBand(null); fb.setMutes([]); fb.setBackground([]); fb.setGhosts([]); fb.setLive([]); fb.setMap([]); fb.setQuery([]);
   newQuestion();
 }
 function exitQuiz() {

@@ -129,10 +129,10 @@ export class Engine {
     o.start(t); o.stop(t + 0.06);
   }
   playEvent(e, t) {
-    const dur = e.units * this.unitSec;
-    e.notes.forEach((n, i) => this.pluck(t + (e.chord ? i * 0.018 : 0), midi(n.s, n.f), dur));
+    const dur = e.units * this.unitSec, amp = Math.min(1, 3 / e.notes.length);   // full chords: no louder than a triad
+    e.notes.forEach((n, i) => this.pluck(t + (e.chord ? i * 0.018 : 0), midi(n.s, n.f), dur, amp));
   }
-  pluck(t, m, dur) {
+  pluck(t, m, dur, level = 1) {
     this.ensure();
     const c = this.ctx, f = freq(m), len = Math.min(Math.max(dur, 0.25), 1.6) + 0.25;
     const g = c.createGain(), lp = c.createBiquadFilter();
@@ -140,7 +140,7 @@ export class Engine {
     lp.frequency.setValueAtTime(Math.min(f * 8, 9000), t);
     lp.frequency.exponentialRampToValueAtTime(Math.max(f * 1.5, 300), t + len);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.28, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.28 * level, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + len);
     [['triangle', 1, 1], ['sawtooth', 1, 0.18], ['sine', 2, 0.12]].forEach(([type, mult, amp]) => {
       const o = c.createOscillator(), og = c.createGain();
