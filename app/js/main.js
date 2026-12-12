@@ -657,8 +657,9 @@ function setMode(m) {
   if (m === 'step') stepPos = events[stepIdx].start;
 }
 
-// An exercise the new key or scale doesn't have (open chords, mostly): the first in the same group, or the first of all.
-const keepExercise = () => { if (!EXS.some(x => x.id === S.ex)) S.ex = (EXS.find(x => x.group === ex.group) || EXS[0]).id; };
+// An exercise the new key or scale doesn't have: another whole-neck one (across the neck -> all five
+// boxes), the first in the same group (open chords), or the first of all.
+const keepExercise = () => { if (!EXS.some(x => x.id === S.ex)) S.ex = ((ex.wholeNeck && EXS.find(x => x.wholeNeck)) || EXS.find(x => x.group === ex.group) || EXS[0]).id; };
 // Key / scale: rebuild the catalog (same exercise ids), re-run any Find query against it.
 // Changing the scale keeps the tonic: E major -> E minor.
 $('key').addEventListener('change', e => {
