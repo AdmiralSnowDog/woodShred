@@ -139,9 +139,10 @@ export class Fretboard {
   setMap(notes) {
     this.map.innerHTML = notes.map(n => n.inKey
       ? `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="8.5" fill="${ROLE_COLOR[n.role]}" opacity="${n.role === 'o' ? .32 : .48}"/>` +
-        `<text x="${X(n.f)}" y="${Y(n.s) + 3.2}" text-anchor="middle" font-size="8.5" font-weight="600" fill="${n.role === 'o' ? '#f4efe6' : ROLE_TEXT[n.role]}" opacity=".9">${n.label}</text>`
-      : `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="7.5" fill="none" stroke="#efe6d6" stroke-opacity=".22"/>` +
-        `<text x="${X(n.f)}" y="${Y(n.s) + 3}" text-anchor="middle" font-size="8" fill="#efe6d6" opacity=".5">${n.label}</text>`
+        (n.role === 'o' && !n.f ? `<circle cx="${X(0)}" cy="${Y(n.s)}" r="8.5" fill="none" stroke="currentColor" stroke-opacity=".35"/>` : '') +
+        `<text x="${X(n.f)}" y="${Y(n.s) + 3.2}" text-anchor="middle" font-size="8.5" font-weight="600" fill="${n.role === 'o' ? onNeck(n.f) : ROLE_TEXT[n.role]}" opacity=".9">${n.label}</text>`
+      : `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="7.5" fill="none" stroke="${onNeck(n.f)}" stroke-opacity=".22"/>` +
+        `<text x="${X(n.f)}" y="${Y(n.s) + 3}" text-anchor="middle" font-size="8" fill="${onNeck(n.f)}" opacity=".5">${n.label}</text>`
     ).join('');
   }
 

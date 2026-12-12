@@ -268,9 +268,9 @@ export function exercisesFor(key = E, scale = 'major') {
   const progs = Object.keys(PROGS).map(pk => ({ pk, fr: progIn(pk, key).flatMap(x => x[2]) })).sort((x, y) => Math.min(...x.fr) - Math.min(...y.fr));
   return [
     ...cycle.map(scaleEx),
-    { id: 'scale-all', kind: 'scale', group, title: `All five ${boxes ? 'boxes' : 'shapes'}, in order`, menu: 'pattern',
+    { id: 'scale-all', kind: 'scale', group, title: `All five ${boxes ? 'boxes' : 'shapes'}, in order`, menu: 'pattern', wholeNeck: true,
       build: p => cycle.flatMap(id => scaleEvents(id, p, key, minor, !!sc.blue)) },
-    ...(boxes ? [] : [{ id: 'neck-e3', kind: 'scale', group, title: `Across the neck: ${oct} octaves, all shapes`,
+    ...(boxes ? [] : [{ id: 'neck-e3', kind: 'scale', group, title: `Across the neck: ${oct} octaves, all shapes`, wholeNeck: true,
       build: () => routeEvents('e3', maj, key) }]),
     // Optional variants (e.g. the open-string E shape): own exercise, not in the cycle above.
     ...variants.map(scaleEx),

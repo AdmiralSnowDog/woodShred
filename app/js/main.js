@@ -68,6 +68,7 @@ function build() {
   stepIdx = 0; stepPos = 0; shownIdx = null; shownBg = null; shownMap = null;
   fillMenu();
   syncLabels();
+  syncMap();
 }
 // The header's fourth select: the scale patterns, the strumming for open chords, or hidden.
 function fillMenu() {
@@ -135,6 +136,14 @@ function viewWindow(i) {
 }
 
 // ---- Note map ----
+// The map in use. Exercises that run the whole neck (wholeNeck) always show the key's notes
+// everywhere, so for them Off counts as Scale and its button is hidden; the setting is kept.
+const mapMode = () => S.noteMap === 'off' && ex.wholeNeck ? 'scale' : S.noteMap;
+function syncMap() {
+  const m = mapMode(), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
+  $('mapOff').hidden = !!ex.wholeNeck;
+  press('mapOff', m === 'off'); press('mapScale', m === 'scale'); press('mapAll', m === 'all');
+}
 // Every fret on every string (Scale notes: only the key). Roles follow the event's
 // root (the chord in I-IV-V); key membership and out-of-key labels follow the key.
 // Spots the shape/background layer already draws are left out.
@@ -143,7 +152,7 @@ function mapNotes(e, taken) {
   for (let s = 1; s <= 6; s++) for (let f = 0; f <= NECK_FRETS; f++) {
     if (taken.has(s + ':' + f)) continue;
     const p = pc(s, f), inKey = scale.has(p), n = { s, f };
-    if (!inKey && S.noteMap !== 'all') continue;
+    if (!inKey && mapMode() !== 'all') continue;
     // Blues: the map shows the blue note violet even under a triad exercise.
     out.push(inKey ? { ...decorate(SCALES[S.scale].blue ? { ...e, blue: true } : e, n), inKey }
       : { s, f, inKey, role: 'o', label: S.labels === 'n' ? nm(p) : keyDegree(p, key, S.scale) });
@@ -193,15 +202,15 @@ function show(i) {
   const bg = backgroundFor(idx);
   if (bg.key !== shownBg) {
     shownBg = bg.key;
-    fb.setBackground(bg.notes, S.noteMap !== 'off');
+    fb.setBackground(bg.notes, mapMode() !== 'off');
     if (bg.band) fb.setBand(bg.band.a, bg.band.b, bg.band.label); else fb.setBand(null);
   }
   const mutes = muteSpots(e);
   fb.setMutes(mutes);
-  const mapKey = [S.noteMap, S.labels, S.key, S.scale, e.root, bg.key, e.mute ? e.label : ''].join('|');
+  const mapKey = [mapMode(), S.labels, S.key, S.scale, e.root, bg.key, e.mute ? e.label : ''].join('|');
   if (mapKey !== shownMap) {
     shownMap = mapKey;
-    fb.setMap(S.noteMap === 'off' ? [] : mapNotes(e, new Set([...bg.notes, ...mutes].map(n => n.s + ':' + n.f))));
+    fb.setMap(mapMode() === 'off' ? [] : mapNotes(e, new Set([...bg.notes, ...mutes].map(n => n.s + ':' + n.f))));
   }
   const live = i < 0 ? [] : e.notes.map(n => decorate(e, n));
   const after = i < 0 ? [0, 1] : [1, 2];
@@ -624,7 +633,7 @@ function syncUI() {
   press('viewFull', S.view === 'full'); press('viewFollow', S.view === 'follow'); press('viewRange', S.view === 'range');
   $('rangeFrom').value = S.rangeFrom; $('rangeTo').value = S.rangeTo;
   $('rangeWrap').hidden = S.view !== 'range';
-  press('mapOff', S.noteMap === 'off'); press('mapScale', S.noteMap === 'scale'); press('mapAll', S.noteMap === 'all');
+  syncMap();
   // Each mode shows only the controls it uses: Play in Timed, the step arrows in Step, quiz controls in Quiz.
   $('transport').hidden = quiz;
   $('play').hidden = S.mode !== 'play';
