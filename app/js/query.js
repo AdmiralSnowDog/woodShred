@@ -44,6 +44,10 @@ export function parseQuery(input, defaultKey, defaultScale = 'major') {
   t = t.replace(/\b(flat|sharp)\s+(\d|second|third|fourth|fifth|sixth|seventh|two|three|four|five|six|seven)(?:st|nd|rd|th)?\b/gi,
     (m, a, n) => (a.toLowerCase() === 'flat' ? 'b' : '#') + (FLAT_SHARP_NUM[n.toLowerCase()] ?? n));
 
+  // "Em blues", "in Em" -> "E minor blues", "in E minor" (a lone "Em" stays unknown: chord or scale?).
+  t = t.replace(/\b([a-gA-G][#b]?)m\s+(?=[pP]ent|[bB]lues|[sS]cale)/g, '$1 minor ')
+    .replace(/\b([iI]n|[oO]f)\s+([a-gA-G][#b]?)m(?![\w#])/g, '$1 $2 minor');
+
   // Strings. Case matters only for "e string" (high) vs "E string" (low).
   const addStrings = (...ss) => { strings = strings || new Set(); ss.forEach(s => strings.add(s)); };
   cut(/\b(?:on\s+)?(?:the\s+)?(high|low)\s+(e)(?:\s+string)?\b/gi, (m, hl) => addStrings(hl.toLowerCase() === 'high' ? 1 : 6));
@@ -80,15 +84,31 @@ export function parseQuery(input, defaultKey, defaultScale = 'major') {
   let naturals = false;
   cut(/\b(?:natural|whole)\s+notes?\b|\bnaturals\b/gi, () => naturals = true);
 
-  // Key: "in A major", "A major scale", "key of A", "in C# minor", "E natural minor scale",
-  // "A minor pentatonic", "G major pent", "E blues scale" ("A pentatonic" = minor pentatonic).
-  let keyRoot = defaultKey, keyScale = SCALES[defaultScale] ? defaultScale : 'major', wholeScale = false;
-  const scaleOf = q => { q = q.toLowerCase().replace(/\s+/g, ' ');
-    return q === 'blues' ? 'blues' : /pent/.test(q) ? (/major/.test(q) ? 'majpent' : 'minpent') : /minor/.test(q) ? 'minor' : 'major'; };
-  cut(/\b(?:in\s+|of\s+)?(?:the\s+)?(?:key\s+of\s+)?([a-g])([#b])?\s+((?:major|minor)\s+pent(?:atonic)?|pent(?:atonic)?|blues|major|(?:natural\s+)?minor)(\s+scale)?\b/gi, (m, l, a, q, sc) => {
+  // Key and scale, in either order: "in A major", "A major scale", "key of A", "E minor blues",
+  // "blues scale in E", "minor pentatonic in A"; without a key ("blues scale") the current one.
+  // "A pentatonic" = minor pentatonic, "minor blues" = blues.
+  let keyRoot = defaultKey, keyScale = SCALES[defaultScale] ? defaultScale : 'major', wholeScale = false, keyNamed = false, majorBlues = false;
+  const PENT = '(?:(?:major|minor)\\s+)?(?:pent(?:atonic)?|blues)', SCALE = `${PENT}|major|(?:natural\\s+)?minor`;
+  const IN_KEY = '\\s+(?:in|of)\\s+(?:the\\s+)?(?:key\\s+of\\s+)?([a-g])([#b])?(?![\\w#])';
+  const setScale = (q, sc) => {
+    q = q.toLowerCase();
+    const major = /major/.test(q);
+    keyScale = /blues/.test(q) ? 'blues' : /pent/.test(q) ? (major ? 'majpent' : 'minpent') : /minor/.test(q) ? 'minor' : 'major';
+    if (major && keyScale === 'blues') majorBlues = true;
     // A pentatonic or blues name on its own means the whole scale ("A minor pentatonic").
-    keyRoot = pcOf(l, a); keyScale = scaleOf(q); if (sc || SCALES[keyScale].family !== 'major') wholeScale = true; });
-  cut(/\b(?:in\s+|of\s+)?(?:the\s+)?key\s+of\s+([a-g])([#b])?\b/gi, (m, l, a) => { keyRoot = pcOf(l, a); keyScale = 'major'; });
+    if (sc || SCALES[keyScale].family !== 'major') wholeScale = true;
+  };
+  const setKey = (l, a) => { keyRoot = pcOf(l, a); keyNamed = true; };
+  const two = t.match(new RegExp(`\\b([a-g][#b]?)\\s+(?:${SCALE})(?:\\s+scale)?${IN_KEY}`, 'i'));
+  if (two && two[1] !== 'a') return { error: 'Name one key at a time, e.g. "E blues scale" or "blues scale in E".' };
+  // "blues scale in E" (and "in E minor": the same scale)
+  cut(new RegExp(`\\b(?:a\\s+)?(${PENT})(\\s+scale)?${IN_KEY}(\\s+(?:major|minor)\\b)?`, 'gi'), (m, q, sc, l, a, q2) => { setKey(l, a); setScale(/major|minor/i.test(q) ? q : q + (q2 || ''), sc); });
+  cut(new RegExp(`\\b(?:a\\s+)?(major|(?:natural\\s+)?minor)(\\s+scale)?${IN_KEY}(?!\\s+(?:major|minor)\\b)`, 'gi'), (m, q, sc, l, a) => { setKey(l, a); setScale(q, sc); });
+  cut(new RegExp(`\\b(?:in\\s+|of\\s+)?(?:the\\s+)?(?:key\\s+of\\s+)?([a-g])([#b])?\\s+(${SCALE})(\\s+scale)?\\b`, 'gi'), (m, l, a, q, sc) => { setKey(l, a); setScale(q, sc); });
+  cut(/\b(?:in\s+|of\s+)?(?:the\s+)?key\s+of\s+([a-g])([#b])?(?![\w#])/gi, (m, l, a) => { setKey(l, a); keyScale = 'major'; });
+  // No key named. Plain "major"/"minor" needs the word "scale" ("minor seconds" isn't a scale).
+  if (!keyNamed) cut(new RegExp(`\\b(?:(${PENT})(\\s+scale)?|(major|(?:natural\\s+)?minor)\\s+scale)\\b`, 'gi'), (m, q, sc, q2) => setScale(q || q2, true));
+  if (majorBlues) return { error: 'Major blues is a different scale, and it isn\'t here yet. Try "E blues" or "E major pentatonic".' };
   cut(/\b(?:the\s+)?(?:scale|key)(?:\s+notes?)?\b/gi, () => wholeScale = true);
 
   // What's left: note names, degree words, filler.
@@ -122,7 +142,7 @@ export function parseQuery(input, defaultKey, defaultScale = 'major') {
     roleRoot = chord;
     const tones = triadSpelling(chordName, chordMinor);
     describe = `${tones[0]}${chordMinor ? 'm' : ''} chord (${tones.join(' ')})`;
-  } else if (!pcs.size && wholeScale) {
+  } else if (!pcs.size && (wholeScale || keyNamed)) {   // a key on its own ("E minor") shows its scale
     scaleSet(keyRoot, keyScale).forEach(p => pcs.add(p));
     describe = `${keyName} scale (${scaleNames(keyRoot, keyScale).join(' ')})`;
   } else if (!pcs.size) {
@@ -161,7 +181,12 @@ const CASES = [
   ['A minor pentatonic', [0, 2, 4, 7, 9]], ['G major pent scale', [2, 4, 7, 9, 11]], ['E blues scale', [2, 4, 7, 9, 10, 11]],
   ['A pentatonic', [0, 2, 4, 7, 9]], ['blue notes in E blues', [10]], ['b5', [10], { scale: 'blues' }],
   ['thirds', [7], { scale: 'minpent' }], ['thirds', [8], { scale: 'majpent' }], ['scale notes', [2, 4, 7, 9, 10, 11], { scale: 'blues' }],
-  ['banana', null]
+  ['e minor blues scale', [2, 4, 7, 9, 10, 11]], ['E minor blues', [2, 4, 7, 9, 10, 11]], ['Em blues', [2, 4, 7, 9, 10, 11]],
+  ['blues scale in e', [2, 4, 7, 9, 10, 11]], ['blues scale in E minor', [2, 4, 7, 9, 10, 11]], ['minor pentatonic in A', [0, 2, 4, 7, 9]],
+  ['major pentatonic scale in G', [2, 4, 7, 9, 11]], ['show me a major scale in G', [0, 2, 4, 6, 7, 9, 11]], ['C# minor blues', [1, 4, 6, 7, 8, 11]],
+  ['blues scale in C# above fret 5', [1, 4, 6, 7, 8, 11], { fmin: 6 }], ['blues scale', [2, 4, 7, 9, 10, 11]], ['minor scale', [0, 2, 4, 6, 7, 9, 11]],
+  ['E minor', [0, 2, 4, 6, 7, 9, 11]], ['Am scale', [0, 2, 4, 5, 7, 9, 11]], ['thirds in Em', [7]], ['key of C#', [0, 1, 3, 5, 6, 8, 10]],
+  ['blue notes in the blues scale in E', [10]], ['a blues scale in E', [2, 4, 7, 9, 10, 11]], ['a major scale in G', [0, 2, 4, 6, 7, 9, 11]], ['E major blues', null], ['E major scale in A', null], ['minor seconds', null], ['banana', null]
 ];
 export function checkQueries(key = 4) {
   const problems = [];
