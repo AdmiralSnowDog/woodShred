@@ -36,13 +36,13 @@ export const TOP_FRET = 22;
 //   twin    [scale, semitones]: the scale with the same shapes, named in the now line
 //   minor   the tonic triad is minor (the b3 takes the 3rd's colour)
 //   blue    has a blue note (b5): coloured violet, labelled b5, spelled as a flat 5
-//   short   follows the tonic in the key picker; name follows it in sentences ("E blues")
+//   label   the Scale menu; name follows the tonic in sentences ("E blues")
 export const SCALES = {
-  major:   { label: 'Major',            short: 'major', name: 'major',            ivs: [0, 2, 4, 5, 7, 9, 11], family: 'major', shapeAt: 0, sig: 0, parent: 'major', minor: false },
-  minor:   { label: 'Natural minor',    short: 'minor', name: 'minor',            ivs: [0, 2, 3, 5, 7, 8, 10], family: 'major', shapeAt: 3, sig: 3, parent: 'minor', minor: true, twin: ['major', 3] },
-  minpent: { label: 'Minor pentatonic', short: 'minor', name: 'minor pentatonic', ivs: [0, 3, 5, 7, 10],       family: 'pent',  shapeAt: 0, sig: 3, parent: 'minor', minor: true, twin: ['majpent', 3] },
-  blues:   { label: 'Blues',            short: 'minor', name: 'blues',            ivs: [0, 3, 5, 6, 7, 10],    family: 'blues', shapeAt: 0, sig: 3, parent: 'minor', minor: true, blue: true },
-  majpent: { label: 'Major pentatonic', short: 'major', name: 'major pentatonic', ivs: [0, 2, 4, 7, 9],        family: 'majpent', shapeAt: 9, sig: 0, parent: 'major', minor: false, twin: ['minpent', 9] },
+  major:   { label: 'Major',            name: 'major',            ivs: [0, 2, 4, 5, 7, 9, 11], family: 'major', shapeAt: 0, sig: 0, parent: 'major', minor: false },
+  minor:   { label: 'Natural minor',    name: 'minor',            ivs: [0, 2, 3, 5, 7, 8, 10], family: 'major', shapeAt: 3, sig: 3, parent: 'minor', minor: true, twin: ['major', 3] },
+  minpent: { label: 'Minor pentatonic', name: 'minor pentatonic', ivs: [0, 3, 5, 7, 10],       family: 'pent',  shapeAt: 0, sig: 3, parent: 'minor', minor: true, twin: ['majpent', 3] },
+  blues:   { label: 'Blues',            name: 'blues',            ivs: [0, 3, 5, 6, 7, 10],    family: 'blues', shapeAt: 0, sig: 3, parent: 'minor', minor: true, blue: true },
+  majpent: { label: 'Major pentatonic', name: 'major pentatonic', ivs: [0, 2, 4, 7, 9],        family: 'majpent', shapeAt: 9, sig: 0, parent: 'major', minor: false, twin: ['minpent', 9] },
 };
 // Minor tonics as guitarists usually spell them: C#m G#m D#m (F# major's relative), Bbm.
 export const MINOR_KEYS = {C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, Bb: 10, B: 11};

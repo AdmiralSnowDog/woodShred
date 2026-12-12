@@ -603,7 +603,7 @@ function frame(ts) {
 // ---- Controls ----
 function fillSelects() {
   $('scale').innerHTML = Object.entries(SCALES).map(([k, sc]) => `<option value="${k}">${sc.label}</option>`).join('');
-  $('key').innerHTML = Object.keys(tonics(S.scale)).map(k => `<option value="${k}">${k} ${SCALES[S.scale].short}</option>`).join('');
+  $('key').innerHTML = Object.keys(tonics(S.scale)).map(k => `<option value="${k}">${k}</option>`).join('');
   const groups = [...new Set(EXS.map(x => x.group))];
   $('exercise').innerHTML = groups.map(g => `<optgroup label="${g}">` +
     EXS.filter(x => x.group === g).map(x => `<option value="${x.id}">${x.title}</option>`).join('') + '</optgroup>').join('');
