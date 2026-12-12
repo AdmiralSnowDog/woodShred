@@ -73,3 +73,7 @@ Everything is scheduled on the Web Audio clock with a short lookahead, one tick 
 
 - Listening in the quiz, early/late timing feedback.
 - Minor keys, pentatonic and blues scales (all 12 major keys are in).
+
+## Support
+
+If woodShred helps your practice, you can [buy me a coffee on Ko-fi](https://ko-fi.com/woodshred) ☕
