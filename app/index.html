@@ -121,11 +121,29 @@
             </div>
           </details>
         </span>
-        <details class="pop dots">
-          <summary>Dots</summary>
+        <details class="pop display">
+          <summary>Display</summary>
           <div class="popBody">
-            <label class="chk"><input type="checkbox" id="inlays">Inlays on the neck</label>
-            <label class="chk"><input type="checkbox" id="sideDots">Side dots along the top</label>
+            <div class="popGroup playOnly">
+              <p class="popHead">While playing</p>
+              <div class="row">Upcoming notes
+                <div class="seg" role="group" aria-label="Upcoming notes"><button data-set="ahead" data-v="0">Off</button><button data-set="ahead" data-v="1">Next 1</button><button data-set="ahead" data-v="2">Next 2</button></div></div>
+              <label class="row">Tab strip <input type="checkbox" id="tabStrip"></label>
+            </div>
+            <div class="popGroup playOnly">
+              <p class="popHead">Notes</p>
+              <div class="row">Color
+                <div class="seg" role="group" aria-label="Note color"><button data-set="color" data-v="tones">Root, 3rd, 5th</button><button data-set="color" data-v="root">Root only</button></div></div>
+              <div class="row" id="restRow">Outside the shape
+                <div class="seg" role="group" aria-label="Notes outside the shape"><button data-set="rest" data-v="faint">Faint</button><button data-set="rest" data-v="medium">Medium</button><button data-set="rest" data-v="bright">Bright</button></div></div>
+              <label class="row">Shape highlight <input type="checkbox" id="band"></label>
+            </div>
+            <div class="popGroup">
+              <p class="popHead">Fretboard</p>
+              <label class="row">Inlays on the neck <input type="checkbox" id="inlays"></label>
+              <label class="row">Side dots <input type="checkbox" id="sideDots"></label>
+              <label class="row">Swap side dots and fret numbers <input type="checkbox" id="swapMarks"></label>
+            </div>
           </div>
         </details>
       </span>

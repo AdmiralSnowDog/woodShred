@@ -1,6 +1,6 @@
 // SVG fretboard. Layers, bottom to top: shape band, neck, note map, background
 // (shape) notes, query highlights, quiz marks, range shade, pinned string names,
-// ghost rings (next 2), live notes.
+// ghost rings (the next notes), live notes.
 // Visibility ranking, most to least: live > ghosts > query highlights > shape notes >
 // map key notes > map notes outside the key. Keep it that way when restyling.
 // The whole neck is always drawn; the view (Full / Follow / Range) only moves the
@@ -15,10 +15,16 @@ const ROLE_TEXT = { r: '#fff', t: '#fff', f: '#2a1c00', b: '#fff', o: '#2b1d17' 
 const X = f => f === 0 ? L - 28 : L + (f - 0.5) * W;
 const Y = s => T + (s - 1) * G;
 const fretLeft = f => f <= 0 ? 0 : L + (f - 1) * W;   // left edge of fret f's space
+// Side dots run along the top edge and fret numbers along the bottom; setMarkers can swap them.
+// The shape band and its name mirror along, so the name stays next to the side dots.
+const EDGE = { dots: [T - 18, T + 5 * G + 18], nums: [HEIGHT - 10, 20], band: [4, 22], name: [18, HEIGHT - 7] };
 const fretRight = f => L + f * W;
 
 // Plain marks: light on the wood, the page's ink at the open strings (which sit on the panel).
 const onNeck = f => f === 0 ? 'currentColor' : '#f4efe6';
+
+// Note map strength: [other degrees, root/3rd/5th].
+const MAP_LEVEL = { faint: [.32, .48], medium: [.42, .62], bright: [.54, .76] };
 
 const DOTS = [3, 5, 7, 9, 15, 17, 19, 21].filter(f => f <= FRETS);
 const DOUBLE = [12, 24].filter(f => f <= FRETS);
@@ -36,7 +42,7 @@ export class Fretboard {
     DOUBLE.forEach(f => [1.5, 3.5].forEach(k => o += `<circle cx="${X(f)}" cy="${T + k * G}" r="6.5" fill="#efe6d6" opacity=".55"/>`));
     o += `</g>`;
     // Side dots: small dots along the top edge, above the high e string. (A real guitar
-    // has them on the edge facing the player, the low E side, which is the bottom here.)
+    // has them on the edge facing the player, the low E side: the bottom here, as when swapped.)
     o += `<g class="sidedots">`;
     DOTS.forEach(f => o += `<circle cx="${X(f)}" cy="${T - 18}" r="2.6" fill="currentColor" opacity=".6"/>`);
     DOUBLE.forEach(f => [-5, 5].forEach(d => o += `<circle cx="${X(f) + d}" cy="${T - 18}" r="2.6" fill="currentColor" opacity=".6"/>`));
@@ -48,7 +54,7 @@ export class Fretboard {
     for (let s = 1; s <= 6; s++)
       o += `<line x1="${L - 44}" x2="${L + FRETS * W}" y1="${Y(s)}" y2="${Y(s)}" stroke="#d9d1c1" stroke-width="${0.9 + s * 0.32}"/>`;
     for (let f = 0; f <= FRETS; f++)
-      o += `<text x="${X(f)}" y="${HEIGHT - 10}" text-anchor="middle" font-size="12.5" fill="currentColor" opacity="${BOLD.has(f) ? .9 : .45}">${f}</text>`;
+      o += `<text class="fretNo" x="${X(f)}" y="${EDGE.nums[0]}" text-anchor="middle" font-size="12.5" fill="currentColor" opacity="${BOLD.has(f) ? .9 : .45}">${f}</text>`;
     o += `<g class="map"></g><g class="bg"></g><g class="query"></g><g class="quiz"></g><g class="mute"></g><g class="shade"></g>`;
     // String names stay on the left edge of the view while the neck pans under them.
     o += `<g class="pin"><rect x="0" y="${T - 16}" width="${PIN - 4}" height="${5 * G + 32}" fill="var(--panel)" opacity=".92"/>` +
@@ -59,6 +65,7 @@ export class Fretboard {
     for (const k of ['band', 'inlays', 'sidedots', 'map', 'bg', 'query', 'quiz', 'mute', 'shade', 'pin', 'ghost', 'heard', 'live']) this[k] = el.querySelector('.' + k);
 
     // View state: current and target viewBox x/width, in SVG units.
+    this.swap = 0;   // 1 = fret numbers on top, side dots below (setMarkers)
     this.vx = 0; this.vw = WIDTH; this.win = null; this.snapNext = true;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.aspect = 0;
@@ -102,18 +109,25 @@ export class Fretboard {
     this.pin.setAttribute('transform', `translate(${vx.toFixed(2)} 0)`);
   }
 
-  // Show or hide the inlay dots on the neck face and the side dots along the top edge.
-  setMarkers(inlays, side) {
+  // Show or hide the inlay dots on the neck face, the side dots and the shape band; swap puts
+  // the fret numbers along the top edge and the side dots along the bottom.
+  setMarkers({ inlays, side, band, swap }) {
     this.inlays.style.display = inlays ? '' : 'none';
     this.sidedots.style.display = side ? '' : 'none';
+    this.band.style.display = band ? '' : 'none';
+    const k = +!!swap;
+    if (k === this.swap) return;
+    this.swap = k;
+    this.sidedots.querySelectorAll('circle').forEach(c => c.setAttribute('cy', EDGE.dots[k]));
+    this.svg.querySelectorAll('.fretNo').forEach(t => t.setAttribute('y', EDGE.nums[k]));
   }
 
   setBand(a, b, text) {
     if (a == null) { this.band.innerHTML = ''; return; }
     const x1 = a === 0 ? L - 42 : L + (a - 1) * W, x2 = L + b * W;
     this.band.innerHTML =
-      `<rect x="${x1}" y="4" width="${x2 - x1}" height="${HEIGHT - 26}" rx="10" fill="var(--band)"/>` +
-      `<text x="${(x1 + x2) / 2}" y="18" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">${text}</text>`;
+      `<rect x="${x1}" y="${EDGE.band[this.swap]}" width="${x2 - x1}" height="${HEIGHT - 26}" rx="10" fill="var(--band)"/>` +
+      `<text x="${(x1 + x2) / 2}" y="${EDGE.name[this.swap]}" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">${text}</text>`;
   }
 
   // Shape (or exercise) notes: [{s,f,role,label}]. strong = the note map is on, so
@@ -136,9 +150,11 @@ export class Fretboard {
 
   // Note map: [{s,f,role,label,inKey}]. Key notes: smaller and softer than shape notes,
   // role-coloured (neutral pearl for other degrees). Outside the key: faint ring, small label.
-  setMap(notes) {
+  // rest = how strong key notes are: faint | medium | bright (all stay below the shape notes).
+  setMap(notes, rest = 'medium') {
+    const [plain, tone] = MAP_LEVEL[rest] || MAP_LEVEL.medium;
     this.map.innerHTML = notes.map(n => n.inKey
-      ? `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="8.5" fill="${ROLE_COLOR[n.role]}" opacity="${n.role === 'o' ? .32 : .48}"/>` +
+      ? `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="8.5" fill="${ROLE_COLOR[n.role]}" opacity="${n.role === 'o' ? plain : tone}"/>` +
         (n.role === 'o' && !n.f ? `<circle cx="${X(0)}" cy="${Y(n.s)}" r="8.5" fill="none" stroke="currentColor" stroke-opacity=".35"/>` : '') +
         `<text x="${X(n.f)}" y="${Y(n.s) + 3.2}" text-anchor="middle" font-size="8.5" font-weight="600" fill="${n.role === 'o' ? onNeck(n.f) : ROLE_TEXT[n.role]}" opacity=".9">${n.label}</text>`
       : `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="7.5" fill="none" stroke="${onNeck(n.f)}" stroke-opacity=".22"/>` +
@@ -190,13 +206,13 @@ export class Fretboard {
     this.quiz.innerHTML = o;
   }
 
-  // next: array of arrays of notes (lookahead 1, 2...). A note with .shift gets a "shift" tag.
-  // A note with .tag (the whole next chord, open chord changes) shows that instead of the
-  // lookahead number ("stay", "slide" or nothing) and its label inside the ring.
+  // next: array of arrays of notes (the next one solid, the one after it dashed and fainter).
+  // A note with .shift gets a "shift" tag. A note with .tag (the whole next chord, open chord
+  // changes) shows that ("stay", "slide" or nothing) and its label inside the ring.
   setGhosts(next) {
     this.ghost.innerHTML = next.map((notes, k) => notes.map(n =>
       `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="${15 - k * 2}" fill="none" stroke="${ROLE_COLOR[n.role]}" stroke-width="${3 - k}" stroke-dasharray="${k ? '3 4' : '0'}" opacity="${0.9 - k * 0.3}"/>` +
-      (n.tag == null ? `<text x="${X(n.f) + 15}" y="${Y(n.s) - 11}" font-size="11" font-weight="700" fill="currentColor" opacity="${0.85 - k * 0.3}">${k + 1}${n.shift ? ' shift' : ''}</text>`
+      (n.tag == null ? !n.shift ? '' : `<text x="${X(n.f) + 15}" y="${Y(n.s) - 11}" font-size="11" font-weight="700" fill="#f4efe6" opacity="${0.95 - k * 0.2}">shift</text>`
         : `<text x="${X(n.f)}" y="${Y(n.s) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${onNeck(n.f)}">${n.label}</text>` +
           (n.tag ? `<text x="${X(n.f) + 17}" y="${Y(n.s) - 8}" font-size="11" font-weight="700" fill="#f4efe6">${n.tag}</text>` : ''))
     ).join('')).join('');

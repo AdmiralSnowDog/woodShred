@@ -12,7 +12,8 @@ import { quizSpots, nextQuestion, record, weakness, loadStats, saveStats, noteFr
 const $ = id => document.getElementById(id);
 const DEFAULTS = { ex: 'scale-D', pattern: 'updown', strum: 's4', fingers: false, bpm: 70, nv: '8', click: true, tone: false, countIn: true,
   loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120,
-  view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', scale: 'major', noteMap: 'off', inlays: true, sideDots: true,
+  view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', scale: 'major', noteMap: 'off',
+  ahead: '2', tabStrip: true, color: 'tones', rest: 'medium', band: true, inlays: true, sideDots: true, swapMarks: false,
   quizType: 'name', quizNotes: 'nat', quizString: 0, quizHeat: false,
   listenOctave: false, listenSens: 0.6, listenDevice: '', outDevice: '' };
 let S = { ...DEFAULTS };
@@ -56,7 +57,9 @@ function muteSpots(e) {
   const block = events.filter(x => x.label === e.label).flatMap(x => x.notes.map(n => n.f));
   return e.mute.map(s => ({ s, f: Math.max(0, Math.min(...block) - 1) }));
 }
-const decorate = (e, n) => ({ ...n, role: roleOf(e, n), label: labelOf(e, n), shift: !!e.shift });
+// Display > Color: with "Root only" the 3rd, 5th and blue note are drawn like any other note.
+const tone = r => S.color === 'root' && r !== 'r' ? 'o' : r;
+const decorate = (e, n) => ({ ...n, role: tone(roleOf(e, n)), label: labelOf(e, n), shift: !!e.shift });
 
 // ---- Build exercise ----
 function build() {
@@ -143,6 +146,7 @@ const mapMode = () => S.noteMap === 'off' && ex.wholeNeck ? 'scale' : S.noteMap;
 function syncMap() {
   const m = mapMode(), press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
   $('mapOff').hidden = !!ex.wholeNeck;
+  $('restRow').hidden = m === 'off';   // nothing outside the shape to set
   press('mapOff', m === 'off'); press('mapScale', m === 'scale'); press('mapAll', m === 'all');
 }
 // Every fret on every string (Scale notes: only the key). Roles follow the event's
@@ -211,16 +215,17 @@ function show(i) {
   const mapKey = [mapMode(), S.labels, S.key, S.scale, e.root, bg.key, e.mute ? e.label : ''].join('|');
   if (mapKey !== shownMap) {
     shownMap = mapKey;
-    fb.setMap(mapMode() === 'off' ? [] : mapNotes(e, new Set([...bg.notes, ...mutes].map(n => n.s + ':' + n.f))));
+    fb.setMap(mapMode() === 'off' ? [] : mapNotes(e, new Set([...bg.notes, ...mutes].map(n => n.s + ':' + n.f))), S.rest);
   }
   const live = i < 0 ? [] : e.notes.map(n => decorate(e, n));
-  const after = i < 0 ? [0, 1] : [1, 2];
+  // Display > Upcoming notes: how many ghosts. The count-in always marks the note to start on.
+  const ahead = +S.ahead, after = i < 0 ? [0, 1].slice(0, Math.max(1, ahead)) : [1, 2].slice(0, ahead);
   let ghosts = after.map(k => events[(idx + k) % events.length]).filter(Boolean).map(ev => ev.notes.map(n => decorate(ev, n)));
   // Strumming an open chord: the ghost is the whole next chord, with the fingers that stay or
   // slide tagged. Strings open in both chords need no ring.
   const to = e.chordNotes && nextChord(idx);
   if (to && i < 0) ghosts = [e.chordNotes.map(n => ({ ...decorate(e, n), tag: '' }))];
-  else if (to && e.strum) ghosts = [to.chordNotes.map(n => ({ ...decorate(to, n), tag: fingerMove(e.chordNotes, n) }))
+  else if (to && e.strum) ghosts = !ahead ? [] : [to.chordNotes.map(n => ({ ...decorate(to, n), tag: fingerMove(e.chordNotes, n) }))
     .filter(n => n.f || !e.chordNotes.some(x => x.s === n.s && !x.f))];
   fb.setLive(live, i);
   fb.setGhosts(ghosts);
@@ -231,7 +236,7 @@ function show(i) {
   $('nowNote').textContent = i < 0 ? 'Ready' : (shownEv.strum ? shownEv.name : shownEv.chord ? names.join(' ') : names[0]);
   const r = shownEv.notes.length === 1 ? roleOf(shownEv, shownEv.notes[0]) : 'chord';
   const roleEl = $('nowRole');
-  roleEl.dataset.r = r;
+  roleEl.dataset.r = tone(r);
   roleEl.textContent = i < 0 ? '' : r === 'chord' ? 'Chord' :
     (roleName(r, shownEv.minor) || (isChordEx() && !shownEv.shape ? '' : 'Degree ' + keyDegree(pc(shownEv.notes[0].s, shownEv.notes[0].f), keyRoot(), S.scale)));
   const sh = shownEv.shape && shapeAt(shownEv.shape);
@@ -242,7 +247,7 @@ function show(i) {
   const relNote = twin ? `Same shapes as ${tonicName(tk, twin[0])} ${SCALES[twin[0]].name}` : '';
   $('nowSource').textContent = sh ? [relNote, sh.source].filter(Boolean).join(' · ') : to ? `To ${to.name}: ${describeChange(e.chordNotes, to.chordNotes)}` : '';
   const after1 = events[(idx + 1) % events.length];
-  const nx = to && e.strum ? to.name : after1.strum ? after1.name + ' chord' : ghosts[0] ? ghosts[0].map(n => nm(pc(n.s, n.f))).join(' ') : '';
+  const nx = to && e.strum ? to.name : after1.strum ? after1.name + ' chord' : after1.notes.map(n => nm(pc(n.s, n.f))).join(' ');
   $('nowNext').textContent = i < 0 ? (shownEv.strum ? shownEv.name : names.join(' ')) : nx;
 }
 
@@ -597,7 +602,7 @@ function frame(ts) {
   beatEls.forEach((el, k) => { el.classList.toggle('on', running && k === beat); el.classList.toggle('one', k === 0); });
   $('beatTag').textContent = !running ? (S.mode === 'step' ? (listening ? 'Step mode · play the note' : 'Step mode') : 'Ready')
     : pos < 0 ? 'Count-in' : 'Bar ' + (Math.floor(b / 4) + 1) + (listening ? hitScore() : '');
-  tab.draw({ events, pos, loopTicks: S.loop || !running ? eng.loopTicks : 0, upb, roleOf, colors, ink, muted, line, current: idx,
+  tab.draw({ events, pos, loopTicks: S.loop || !running ? eng.loopTicks : 0, upb, roleOf: (e, n) => tone(roleOf(e, n)), colors, ink, muted, line, current: idx,
     marks: listening && running ? hitMarks : null, iter: hitIter });
 }
 
@@ -609,11 +614,14 @@ function fillSelects() {
   $('exercise').innerHTML = groups.map(g => `<optgroup label="${g}">` +
     EXS.filter(x => x.group === g).map(x => `<option value="${x.id}">${x.title}</option>`).join('') + '</optgroup>').join('');
 }
+const CHECKS = ['click', 'tone', 'countIn', 'loop', 'ladder', 'tabStrip', 'band', 'inlays', 'sideDots', 'swapMarks'];   // checkbox id = setting
 function syncUI() {
   $('key').value = S.key; $('scale').value = S.scale; $('exercise').value = S.ex;
   setBpm(S.bpm);
-  ['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).checked = S[k]);
-  fb.setMarkers(S.inlays, S.sideDots);
+  CHECKS.forEach(k => $(k).checked = S[k]);
+  fb.setMarkers({ inlays: S.inlays, side: S.sideDots, band: S.band, swap: S.swapMarks });
+  document.querySelectorAll('[data-set]').forEach(b => b.setAttribute('aria-pressed', String(S[b.dataset.set] === b.dataset.v)));
+  $('tab').hidden = !S.tabStrip;
   if (query && !query.error && S.mode !== 'quiz') renderQuery();   // labels follow Note names / Degrees
   $('volume').value = S.volume;
   $('ladStep').value = S.ladStep; $('ladEvery').value = S.ladEvery; $('ladMax').value = S.ladMax;
@@ -645,7 +653,7 @@ function syncUI() {
 }
 const set = (k, v, rebuild) => {
   S[k] = v; save(); syncUI(); if (rebuild) restartIfRunning(); else applyEngine(); shownIdx = null; shownBg = null; shownMap = null;
-  if (S.mode === 'quiz' && k !== 'mode') ['inlays', 'sideDots', 'quizHeat'].includes(k) ? drawQuiz() : newQuestion();
+  if (S.mode === 'quiz' && k !== 'mode') ['inlays', 'sideDots', 'swapMarks', 'quizHeat'].includes(k) ? drawQuiz() : newQuestion();
 };
 function setMode(m) {
   if (m === S.mode) return;
@@ -722,7 +730,8 @@ $('mapAll').addEventListener('click', () => set('noteMap', 'all'));
   if (S.mode === 'quiz') newQuestion();
 }));
 $('lblD').addEventListener('click', () => setLabels('d'));
-['click', 'tone', 'countIn', 'loop', 'ladder', 'inlays', 'sideDots'].forEach(k => $(k).addEventListener('change', e => set(k, e.target.checked)));
+CHECKS.forEach(k => $(k).addEventListener('change', e => set(k, e.target.checked)));
+document.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', () => set(b.dataset.set, b.dataset.v)));   // Display menu choices
 $('volume').addEventListener('input', e => { S.volume = +e.target.value; eng.setVolume(S.volume); save(); });
 ['ladStep', 'ladEvery', 'ladMax'].forEach(k => $(k).addEventListener('change', e => {
   const v = parseInt(e.target.value, 10); if (v > 0) { S[k] = v; save(); } else syncUI();
@@ -758,7 +767,7 @@ $('outDevice').addEventListener('change', async e => {
 $('testSound').addEventListener('click', () => { eng.testSound(); $('listenMsg').textContent = `Test sound: a click, then an E, through ${outName()} at volume ${Math.round(S.volume * 100)}%.`; });
 navigator.mediaDevices?.addEventListener?.('devicechange', fillDevices);
 $('anyOct').addEventListener('change', e => { S.listenOctave = e.target.checked; save(); heardKey = ''; });
-// Popovers (Dots, keyboard help): close on a click elsewhere or Escape.
+// Popovers (Display, keyboard help): close on a click elsewhere or Escape.
 const pops = [...document.querySelectorAll('details.pop')];
 document.addEventListener('click', e => pops.forEach(p => { if (p.open && !p.contains(e.target)) p.open = false; }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') pops.forEach(p => { if (p.open) { p.open = false; p.querySelector('summary').focus(); } }); });
