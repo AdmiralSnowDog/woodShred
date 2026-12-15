@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const DEFAULTS = { ex: 'scale-D', pattern: 'updown', strum: 's4', fingers: false, bpm: 70, nv: '8', click: true, tone: false, countIn: true,
   loop: true, labels: 'n', mode: 'play', volume: 0.7, ladder: false, ladStep: 4, ladEvery: 2, ladMax: 120,
   view: 'full', rangeFrom: 10, rangeTo: 17, key: 'E', scale: 'major', noteMap: 'off',
-  ahead: '2', tabStrip: true, color: 'tones', rest: 'medium', band: true, inlays: true, sideDots: true, swapMarks: false,
+  theme: 'auto', palette: 'rosewood', ahead: '2', tabStrip: true, color: 'tones', rest: 'medium', band: true, inlays: true, sideDots: true, swapMarks: false,
   quizType: 'name', quizNotes: 'nat', quizString: 0, quizHeat: false,
   listenOctave: false, listenSens: 0.6, listenDevice: '', outDevice: '' };
 let S = { ...DEFAULTS };
@@ -414,10 +414,20 @@ document.body.append(probe);
 function css(name) { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; }
 let colors = {}, ink = '', muted = '', line = '';
 function readColors() {
-  colors = { r: css('--root'), t: css('--third'), f: css('--fifth'), b: css('--blue'), o: css('--pearl') };
+  const ROLE_VAR = { r: '--root', t: '--third', f: '--fifth', b: '--blue', o: '--pearl' };
+  colors = {};
+  for (const [k, v] of Object.entries(ROLE_VAR)) { colors[k] = css(v); colors[k + 'Ink'] = css(v + '-ink'); }
   ink = css('--ink'); muted = css('--mut'); line = css('--line');
 }
-readColors();
+// Theme: data-theme (auto | light | dark) and data-palette on <html> pick the CSS variables
+// (styles.css); js/theme.js sets them before the first paint.
+function applyTheme() {
+  const d = document.documentElement;
+  if (d.dataset.theme === S.theme && d.dataset.palette === S.palette && ink) return;
+  d.dataset.theme = S.theme; d.dataset.palette = S.palette;
+  readColors();
+}
+applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
 
 // ---- Quiz ----
@@ -620,6 +630,7 @@ function syncUI() {
   setBpm(S.bpm);
   CHECKS.forEach(k => $(k).checked = S[k]);
   fb.setMarkers({ inlays: S.inlays, side: S.sideDots, band: S.band, swap: S.swapMarks });
+  applyTheme();
   document.querySelectorAll('[data-set]').forEach(b => b.setAttribute('aria-pressed', String(S[b.dataset.set] === b.dataset.v)));
   $('tab').hidden = !S.tabStrip;
   if (query && !query.error && S.mode !== 'quiz') renderQuery();   // labels follow Note names / Degrees
@@ -653,7 +664,7 @@ function syncUI() {
 }
 const set = (k, v, rebuild) => {
   S[k] = v; save(); syncUI(); if (rebuild) restartIfRunning(); else applyEngine(); shownIdx = null; shownBg = null; shownMap = null;
-  if (S.mode === 'quiz' && k !== 'mode') ['inlays', 'sideDots', 'swapMarks', 'quizHeat'].includes(k) ? drawQuiz() : newQuestion();
+  if (S.mode === 'quiz' && k !== 'mode') ['inlays', 'sideDots', 'swapMarks', 'quizHeat', 'theme', 'palette'].includes(k) ? drawQuiz() : newQuestion();
 };
 function setMode(m) {
   if (m === S.mode) return;

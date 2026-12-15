@@ -22,7 +22,8 @@ No Docker: `cd app && python3 -m http.server 8080 --bind 127.0.0.1` (ES modules 
 
 ```
 app/index.html        shell + controls (ids are referenced from main.js)
-app/styles.css        theme tokens: --root red, --third blue, --fifth gold, --blue violet (blue note), --wood rosewood
+app/styles.css        theme tokens; appearance (data-theme) and palettes (data-palette: neck + note colours)
+app/js/theme.js       plain <head> script: applies the saved theme and palette before the first paint
 app/js/theory.js      pitch math (strings 1=high e .. 6=low E), KEYS, SCALES/MINOR_KEYS/tonics(), spell(), scaleSet/keyDegree, shape tables (major shapes in E major, pentatonic boxes in E minor pent), shapeAt/shapesForKey/scaleShapes, checkShapes()
 app/js/exercises.js   generators (upDown, rootToRoot, thirds, ROUTES across the neck, triad cycles, I-IV-V, CAGED and open chord drills) + MENUS + exercisesFor(key) catalog, checkRoutes/checkTriads
 app/js/chords.js      full-chord data: CAGED (the chord inside each shape), chordInShape(id, key); OPEN chords with fingerings, OPEN_DRILLS per key, fingerMove/describeChange; checkChords()
@@ -76,11 +77,21 @@ Settings `view` (`full` | `follow` | `range`), `rangeFrom` and `rangeTo`; the fr
 
 ## Display menu
 
-The toolbar's Display popover holds looks you set once; things changed while practising (view, Notes, Names / Degrees) stay on the toolbar. A new look goes in one of its three groups. Checkbox ids are setting names (`CHECKS` in main.js); choices are `data-set` / `data-v` buttons, so a new one needs only markup and a default. Groups marked `playOnly` hide in Quiz mode.
+The toolbar's Display popover holds looks you set once; things changed while practising (view, Notes, Names / Degrees) stay on the toolbar. A new look goes in one of its four groups. Checkbox ids are setting names (`CHECKS` in main.js); choices are `data-set` / `data-v` buttons, so a new one needs only markup and a default. Groups marked `playOnly` hide in Quiz mode.
 
 - While playing: `ahead` (`'0'` | `'1'` | `'2'`, default 2) = how many upcoming notes get ghost rings. With 0 the count-in still rings the note to start on, and "Next:" and the tab strip still show what's coming. For strummed open chords 0 hides the next chord, 1 and 2 show all of it. `tabStrip`.
 - Notes: `color` (`tones` | `root`: `tone()` draws the 3rd, 5th and blue note as plain notes on the neck and tab; Find keeps its colours), `rest` (`faint` | `medium` | `bright`: `MAP_LEVEL` in fretboard.js, always below the shape notes; hidden with This shape), `band` (shape highlight).
+- Theme: `theme` (`auto` | `light` | `dark`) and `palette` (`rosewood` | `maple` | `ebony` | `cb`). See Themes.
 - Fretboard: `inlays`, `sideDots`, `swapMarks` (fret numbers along the top, side dots and the shape's name along the bottom: `EDGE` in fretboard.js). All through `fb.setMarkers()`.
+
+## Themes
+
+`applyTheme()` in main.js puts `data-theme` and `data-palette` on `<html>`; `js/theme.js` does the same from saved settings before the page draws, so there's no flash. Auto leaves `color-scheme: light dark` (follow the system); Light / Dark pin `color-scheme`, which every `light-dark()` value follows. Page chrome (`--bg`, `--panel`, `--ink` ...) follows Light / Dark only; a palette sets the neck and the note colours, the same in both.
+
+- A palette is one CSS block in styles.css: `--wood --nut --fret --string --inlay`, `--on-wood` (plain marks and text on the wood), `--rim` (live note outline, quiz rings: white on dark wood, dark on maple), `--pearl` (other degrees) and each role colour with its `-ink` (text drawn on it: `--root-ink`, `--fifth-ink` ...). `--acc` (Play button) is the root colour. Rosewood is the default (`:root`).
+- Each block also matches `[data-p=name]`, so the Display menu's swatches show their palette's colours without extra CSS. A new palette = one block plus one button.
+- Never write a colour on the neck as a hex in fretboard.js or tabstrip.js: use the variables (SVG attributes take `var()`), and on the canvas read them in `readColors()` (`colors.r`, `colors.rInk` ...). Teal/green for listening and quiz results stay fixed.
+- `cb` uses the Okabe-Ito colours (vermillion root, blue 3rd, yellow 5th, reddish purple blue note) so root and 5th stay apart with red-green colour blindness.
 
 ## Key, scale and note map
 
@@ -124,13 +135,13 @@ Triad cycles keep their three inversions and slide each one to the lowest place 
 ## Gotchas
 
 - Shape data must have each pitch only once per shape, or sequences play a note twice. `checkShapes()` runs on load and logs `[shapes]` console warnings for repeats, notes outside the key, skipped scale notes and frets outside the window; a clean console means the tables are sound.
-- Canvas can't parse `light-dark()` CSS values; `main.js` resolves theme colours through a hidden probe element. Re-read colours if the theme changes.
+- Canvas can't parse `light-dark()` CSS values; `main.js` resolves theme colours through a hidden probe element. `applyTheme()` re-reads them when the theme or palette changes, and the system's dark-mode change does too.
 - Timing must stay on the AudioContext clock (`eng.position()`); don't drive the visuals from setInterval/Date.
 - Browsers need a user gesture before audio starts; Play/Step handle that via `eng.ensure()`.
 
 ## Verify changes
 
-Load http://localhost:8080, check the browser console for errors, and play at least one scale exercise and one triad exercise in both Timed and Step mode, in light and dark mode.
+Load http://localhost:8080, check the browser console for errors, and play at least one scale exercise and one triad exercise in both Timed and Step mode, in light and dark mode (Display > Theme). Colour changes: look at every palette, Maple especially (light wood).
 
 ## Roadmap
 

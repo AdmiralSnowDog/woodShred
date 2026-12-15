@@ -10,7 +10,8 @@ const FRETS = NECK_FRETS, L = 70, W = 56, T = 44, G = 30, R = 16;
 const WIDTH = L + FRETS * W + R, HEIGHT = T + 5 * G + 42;
 const PIN = 30;                          // room kept clear for the pinned string names
 export const ROLE_COLOR = { r: 'var(--root)', t: 'var(--third)', f: 'var(--fifth)', b: 'var(--blue)', o: 'var(--pearl)' };
-const ROLE_TEXT = { r: '#fff', t: '#fff', f: '#2a1c00', b: '#fff', o: '#2b1d17' };
+// Text on each role colour, and the neck's own colours: CSS variables set per palette (styles.css).
+const ROLE_TEXT = { r: 'var(--root-ink)', t: 'var(--third-ink)', f: 'var(--fifth-ink)', b: 'var(--blue-ink)', o: 'var(--pearl-ink)' };
 
 const X = f => f === 0 ? L - 28 : L + (f - 0.5) * W;
 const Y = s => T + (s - 1) * G;
@@ -20,8 +21,8 @@ const fretLeft = f => f <= 0 ? 0 : L + (f - 1) * W;   // left edge of fret f's s
 const EDGE = { dots: [T - 18, T + 5 * G + 18], nums: [HEIGHT - 10, 20], band: [4, 22], name: [18, HEIGHT - 7] };
 const fretRight = f => L + f * W;
 
-// Plain marks: light on the wood, the page's ink at the open strings (which sit on the panel).
-const onNeck = f => f === 0 ? 'currentColor' : '#f4efe6';
+// Plain marks: --on-wood on the wood, the page's ink at the open strings (which sit on the panel).
+const onNeck = f => f === 0 ? 'currentColor' : 'var(--on-wood)';
 
 // Note map strength: [other degrees, root/3rd/5th].
 const MAP_LEVEL = { faint: [.32, .48], medium: [.42, .62], bright: [.54, .76] };
@@ -38,8 +39,8 @@ export class Fretboard {
     o += `<rect x="${L}" y="${T - 12}" width="${FRETS * W}" height="${5 * G + 24}" rx="4" fill="var(--wood)"/>`;
     // Inlays: position dots on the face of the neck (toggle: setMarkers).
     o += `<g class="inlays">`;
-    DOTS.forEach(f => o += `<circle cx="${X(f)}" cy="${T + 2 * G + G / 2}" r="6.5" fill="#efe6d6" opacity=".55"/>`);
-    DOUBLE.forEach(f => [1.5, 3.5].forEach(k => o += `<circle cx="${X(f)}" cy="${T + k * G}" r="6.5" fill="#efe6d6" opacity=".55"/>`));
+    DOTS.forEach(f => o += `<circle cx="${X(f)}" cy="${T + 2 * G + G / 2}" r="6.5" fill="var(--inlay)" opacity=".55"/>`);
+    DOUBLE.forEach(f => [1.5, 3.5].forEach(k => o += `<circle cx="${X(f)}" cy="${T + k * G}" r="6.5" fill="var(--inlay)" opacity=".55"/>`));
     o += `</g>`;
     // Side dots: small dots along the top edge, above the high e string. (A real guitar
     // has them on the edge facing the player, the low E side: the bottom here, as when swapped.)
@@ -49,10 +50,10 @@ export class Fretboard {
     o += `</g>`;
     for (let i = 0; i <= FRETS; i++) {
       const x = L + i * W;
-      o += `<line x1="${x}" x2="${x}" y1="${T - 12}" y2="${T + 5 * G + 12}" stroke="${i ? '#b8ae9e' : '#f1e9da'}" stroke-width="${i ? 2.4 : 7}"/>`;
+      o += `<line x1="${x}" x2="${x}" y1="${T - 12}" y2="${T + 5 * G + 12}" stroke="${i ? 'var(--fret)' : 'var(--nut)'}" stroke-width="${i ? 2.4 : 7}"/>`;
     }
     for (let s = 1; s <= 6; s++)
-      o += `<line x1="${L - 44}" x2="${L + FRETS * W}" y1="${Y(s)}" y2="${Y(s)}" stroke="#d9d1c1" stroke-width="${0.9 + s * 0.32}"/>`;
+      o += `<line x1="${L - 44}" x2="${L + FRETS * W}" y1="${Y(s)}" y2="${Y(s)}" stroke="var(--string)" stroke-width="${0.9 + s * 0.32}"/>`;
     for (let f = 0; f <= FRETS; f++)
       o += `<text class="fretNo" x="${X(f)}" y="${EDGE.nums[0]}" text-anchor="middle" font-size="12.5" fill="currentColor" opacity="${BOLD.has(f) ? .9 : .45}">${f}</text>`;
     o += `<g class="map"></g><g class="bg"></g><g class="query"></g><g class="quiz"></g><g class="mute"></g><g class="shade"></g>`;
@@ -135,7 +136,7 @@ export class Fretboard {
   setBackground(notes, strong = false) {
     this.bg.innerHTML = notes.map(n =>
       `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="10" fill="${ROLE_COLOR[n.role]}" opacity="${strong ? (n.role === 'o' ? .62 : .8) : n.role === 'o' ? .4 : .5}"` +
-        (strong ? ` stroke="#fff" stroke-width="1.2" stroke-opacity=".55"` : '') + `/>` +
+        (strong ? ` stroke="var(--rim)" stroke-width="1.2" stroke-opacity=".55"` : '') + `/>` +
       `<text x="${X(n.f)}" y="${Y(n.s) + 3.8}" text-anchor="middle" font-size="9.5" font-weight="${strong ? 700 : 600}" fill="${ROLE_TEXT[n.role]}" opacity="${strong ? .9 : .75}">${n.label}</text>`
     ).join('');
   }
@@ -195,11 +196,11 @@ export class Fretboard {
       const x = X(m.f), y = Y(m.s);
       if (m.state === 'heat') return m.color
         ? `<circle cx="${x}" cy="${y}" r="7" fill="${m.color}" opacity=".85"/>`
-        : `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="#efe6d6" stroke-opacity=".3"/>`;
-      if (m.state === 'ask') return `<g class="hit"><circle cx="${x}" cy="${y}" r="16" fill="var(--wood)" stroke="#fff" stroke-width="2.5" stroke-dasharray="4 3"/>` +
-        `<text x="${x}" y="${y + 5}" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">?</text></g>`;
+        : `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="var(--on-wood)" stroke-opacity=".3"/>`;
+      if (m.state === 'ask') return `<g class="hit"><circle cx="${x}" cy="${y}" r="16" fill="var(--wood)" stroke="var(--rim)" stroke-width="2.5" stroke-dasharray="4 3"/>` +
+        `<text x="${x}" y="${y + 5}" text-anchor="middle" font-size="15" font-weight="700" fill="var(--on-wood)">?</text></g>`;
       const fill = m.state === 'right' ? GREEN : m.state === 'wrong' ? 'var(--root)' : 'none';
-      const ring = m.state === 'missed' ? `stroke="var(--fifth)" stroke-width="3" stroke-dasharray="4 3"` : `stroke="#fff" stroke-width="2"`;
+      const ring = m.state === 'missed' ? `stroke="var(--fifth)" stroke-width="3" stroke-dasharray="4 3"` : `stroke="var(--rim)" stroke-width="2"`;
       return `<circle cx="${x}" cy="${y}" r="14" fill="${fill}" ${ring}/>` +
         `<text x="${x}" y="${y + 4.5}" text-anchor="middle" font-size="${m.label.length > 1 ? 11.5 : 13}" font-weight="700" fill="${m.state === 'missed' ? 'var(--fifth)' : '#fff'}">${m.label}</text>`;
     }).join('');
@@ -212,9 +213,9 @@ export class Fretboard {
   setGhosts(next) {
     this.ghost.innerHTML = next.map((notes, k) => notes.map(n =>
       `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="${15 - k * 2}" fill="none" stroke="${ROLE_COLOR[n.role]}" stroke-width="${3 - k}" stroke-dasharray="${k ? '3 4' : '0'}" opacity="${0.9 - k * 0.3}"/>` +
-      (n.tag == null ? !n.shift ? '' : `<text x="${X(n.f) + 15}" y="${Y(n.s) - 11}" font-size="11" font-weight="700" fill="#f4efe6" opacity="${0.95 - k * 0.2}">shift</text>`
+      (n.tag == null ? !n.shift ? '' : `<text x="${X(n.f) + 15}" y="${Y(n.s) - 11}" font-size="11" font-weight="700" fill="var(--on-wood)" opacity="${0.95 - k * 0.2}">shift</text>`
         : `<text x="${X(n.f)}" y="${Y(n.s) + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${onNeck(n.f)}">${n.label}</text>` +
-          (n.tag ? `<text x="${X(n.f) + 17}" y="${Y(n.s) - 8}" font-size="11" font-weight="700" fill="#f4efe6">${n.tag}</text>` : ''))
+          (n.tag ? `<text x="${X(n.f) + 17}" y="${Y(n.s) - 8}" font-size="11" font-weight="700" fill="var(--on-wood)">${n.tag}</text>` : ''))
     ).join('')).join('');
   }
 
@@ -235,7 +236,7 @@ export class Fretboard {
   setLive(notes, pulseKey) {
     this.live.innerHTML = notes.map(n =>
       `<g class="hit" data-k="${pulseKey}"><circle cx="${X(n.f)}" cy="${Y(n.s)}" r="22" fill="${ROLE_COLOR[n.role]}" opacity=".25" class="halo"/>` +
-      `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="14.5" fill="${ROLE_COLOR[n.role]}" stroke="#fff" stroke-width="2.5"/>` +
+      `<circle cx="${X(n.f)}" cy="${Y(n.s)}" r="14.5" fill="${ROLE_COLOR[n.role]}" stroke="var(--rim)" stroke-width="2.5"/>` +
       `<text x="${X(n.f)}" y="${Y(n.s) + 4.5}" text-anchor="middle" font-size="${n.label.length > 1 ? 11.5 : 13}" font-weight="700" fill="${ROLE_TEXT[n.role]}">${n.label}</text></g>`
     ).join('');
   }

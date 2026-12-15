@@ -55,7 +55,7 @@ export class TabStrip {
           g.fillStyle = colors[role];
           roundRect(g, xs - bw / 2, y - bh / 2, bw, bh, 6); g.fill();
           if (isCur) { g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke(); g.lineWidth = 1; }
-          g.fillStyle = role === 'f' || role === 'o' ? '#2b1d17' : '#fff';
+          g.fillStyle = colors[role + 'Ink'];
           g.font = `700 ${isCur ? 15 : 13}px Barlow, system-ui, sans-serif`;
           g.fillText(label, xs, y + 1);
         });

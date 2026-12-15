@@ -9,7 +9,23 @@
 :root{color-scheme:light dark;
   --bg:light-dark(#f6f3ee,#14110e);--panel:light-dark(#fff,#1f1a15);--ink:light-dark(#1d1916,#efe9e1);
   --mut:light-dark(#6b625a,#a99f94);--line:light-dark(#e3dcd2,#332b24);--band:light-dark(#e9dfcf,#2a221b);
-  --wood:#3a2820;--h:44px;--h-sm:36px;--pearl:#f4efe6;--root:#d9412b;--third:#2f6fd6;--fifth:#e0a526;--blue:#8a4fd8;--acc:#d9412b}
+  --h:44px;--h-sm:36px}
+/* Appearance (setting theme): auto follows the system; light/dark pin color-scheme, which light-dark() follows. */
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Palettes (setting palette): the neck and the note colours. Each -ink is the text drawn on that colour,
+   --on-wood the plain marks on the neck, --rim the live note's outline. [data-p] gives a swatch its palette. */
+:root,[data-p=rosewood]{--wood:#3a2820;--nut:#f1e9da;--fret:#b8ae9e;--string:#d9d1c1;--inlay:#efe6d6;--on-wood:#f4efe6;--rim:#fff;
+  --pearl:#f4efe6;--pearl-ink:#2b1d17;--root:#d9412b;--root-ink:#fff;--third:#2f6fd6;--third-ink:#fff;
+  --fifth:#e0a526;--fifth-ink:#2a1c00;--blue:#8a4fd8;--blue-ink:#fff;--acc:var(--root)}
+:root[data-palette=maple],[data-p=maple]{--wood:#e8d3a9;--nut:#fbf7ee;--fret:#8f8778;--string:#6f6a62;--inlay:#1c1714;--on-wood:#2b1d17;--rim:#1d1916;
+  --pearl:#3b2f28;--pearl-ink:#f4efe6;--root:#c4301c;--root-ink:#fff;--third:#1f5fc4;--third-ink:#fff;
+  --fifth:#a87400;--fifth-ink:#fff;--blue:#7a3fc8;--blue-ink:#fff}
+:root[data-palette=ebony],[data-p=ebony]{--wood:#16120f;--nut:#ece4d4;--fret:#a9a49a;--string:#cfc9be;--inlay:#e8e2d6;--on-wood:#f4efe6;--rim:#fff;
+  --pearl:#f4efe6;--pearl-ink:#2b1d17;--root:#f04a2e;--root-ink:#fff;--third:#3f82f5;--third-ink:#fff;
+  --fifth:#f5b82e;--fifth-ink:#2a1c00;--blue:#a466f5;--blue-ink:#fff}
+/* Okabe-Ito colours: root, 3rd and 5th stay apart with red-green colour blindness. */
+:root[data-palette=cb],[data-p=cb]{--root:#d55e00;--root-ink:#fff;--third:#0072b2;--third-ink:#fff;
+  --fifth:#f0e442;--fifth-ink:#2a2600;--blue:#cc79a7;--blue-ink:#1d1916}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
 h1{font:700 28px/1 "Barlow Condensed",Barlow,sans-serif;margin:0}
@@ -37,7 +53,7 @@ main{padding:14px max(3vw,14px) 28px;max-width:1500px;margin:0 auto}
 .nowMain{display:flex;align-items:baseline;gap:10px}
 #nowNote{font:700 clamp(40px,6vw,64px)/1 "Barlow Condensed",sans-serif;min-width:2.2ch}
 .role{font-weight:700;font-size:16px;padding:3px 10px;border-radius:999px;color:#fff;background:var(--mut)}
-.role[data-r=r]{background:var(--root)}.role[data-r=t]{background:var(--third)}.role[data-r=f]{background:var(--fifth);color:#2a1c00}.role[data-r=b]{background:var(--blue)}.role:empty{display:none}
+.role[data-r=r]{background:var(--root)}.role[data-r=t]{background:var(--third)}.role[data-r=r]{color:var(--root-ink)}.role[data-r=t]{color:var(--third-ink)}.role[data-r=f]{background:var(--fifth);color:var(--fifth-ink)}.role[data-r=b]{color:var(--blue-ink)}.role[data-r=b]{background:var(--blue)}.role:empty{display:none}
 .nowLabelLine{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .nowLabel{font-weight:600;font-size:17px}
 .nowSource{font-size:14px;color:var(--mut)}.nowSource:empty{display:none}
@@ -98,7 +114,13 @@ input[type=number]{width:4em;min-height:var(--h-sm);padding:0 6px;border:1px sol
 .popGroup+.popGroup{border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
 .popGroup .popHead{margin:0;font-size:13px;color:var(--mut)}
 .popGroup .seg button{min-height:32px;padding:0 10px;font-size:14px}
-.popGroup label.row{cursor:pointer}.popGroup input{width:18px;height:18px;accent-color:var(--acc)}
+.popGroup label.row{cursor:pointer}
+.palettes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 6px}
+.palettes button{min-height:var(--h-sm);display:flex;align-items:center;gap:8px;padding:0 8px;font-size:14px;text-align:left}
+.palettes button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sw{display:inline-flex;gap:3px;padding:4px 5px;border-radius:6px;background:var(--wood);flex:none}
+.sw i{width:8px;height:8px;border-radius:50%}
+.sw i:nth-child(1){background:var(--root)}.sw i:nth-child(2){background:var(--third)}.sw i:nth-child(3){background:var(--fifth)}.sw i:nth-child(4){background:var(--blue)}.popGroup input{width:18px;height:18px;accent-color:var(--acc)}
 .keyList{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:14px}
 .keyList dt{white-space:nowrap}.keyList dd{margin:0;color:var(--mut)}
 
@@ -127,7 +149,7 @@ input[type=number]{width:4em;min-height:var(--h-sm);padding:0 6px;border:1px sol
 .transport[hidden]{display:none}
 .group{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .group button,.group .seg button{min-height:var(--h)}
-.big{min-width:120px;font-size:18px;background:var(--acc);border-color:var(--acc);color:#fff}
+.big{min-width:120px;font-size:18px;background:var(--acc);border-color:var(--acc);color:var(--root-ink)}
 .big[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .sq{padding:0;width:var(--h);font-size:18px}.sq.big{min-width:0}
 .main [hidden]{display:none}
